@@ -1,0 +1,18 @@
+Surgery for Files
+=================
+
+This project as a whole is licensed under the GNU Affero General Public
+License v3.0 or later (see LICENSE), because it links MuPDF.
+
+Third-party components
+----------------------
+
+- ArtCraft (https://github.com/storytold/artcraft), included as the
+  `upstream/` git submodule. Copyright its authors. Dual-licensed MIT OR
+  Apache-2.0; see upstream/LICENSE-MIT, upstream/LICENSE-APACHE and
+  upstream/NOTICE. Our changes to ArtCraft files are in surgery/patches/.
+
+- MuPDF (https://mupdf.com), through the `mupdf` and `mupdf-sys` Rust crates.
+  Copyright Artifex Software, Inc. AGPL-3.0.
+
+- Tesseract OCR, bundled inside MuPDF. Apache-2.0.

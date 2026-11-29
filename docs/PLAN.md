@@ -1,0 +1,131 @@
+# Surgery for Files: Plan
+
+One Android app for the OnePlus Pad 3. It is ArtCraft (storytold/artcraft) with
+offline PDF, DOCX and PPTX surgery added. This file records every decision made
+during the planning interview and the optimizations added afterwards.
+
+## Decisions
+
+| Area | Decision |
+|---|---|
+| Upstream | `storytold/artcraft`. Sync to release tags only (`artcraft-v*`). Pinned at `artcraft-v0.41.1`. |
+| Runtime | Native Android APK, built from ArtCraft's Tauri 2 + React app. arm64-v8a only. Built in GitHub Actions, never on the tablet. |
+| Phase 1 | Document surgery inside the ArtCraft shell. ArtCraft's AI screens are compiled out on Android until phase 2. |
+| PDF engine | MuPDF through the `mupdf` Rust crate. This makes the whole project AGPL-3.0. The repo is public, which satisfies the AGPL. |
+| DOCX / PPTX editing | Rust inside the APK. Edits the OOXML parts directly. Untouched parts are copied byte for byte. No Python in the APK. |
+| Page rendering and Office to PDF | LibreOffice in an optional Termux helper, kept warm while you work and stopped after idle time. |
+| Editing model | Full on-canvas editing for Word pages and slides. Typing shows at once; the changed page re-renders behind it. Falls back to a variables panel when the helper is not running. |
+| OCR | Offline, in the app, English. Equation OCR dropped (Tesseract's equation pack only runs on its legacy engine and gives poor results). |
+| File access | Android Storage Access Framework picker. Pinned folders. No "All files access". |
+| Save policy | Every save is a new copy next to the original, e.g. `report (edited 2026-11-29 14.05).pdf`. The original is never written. |
+| Verification | Every output is written to a temp file, reopened and checked, then saved. A failed check blocks the save. |
+| Recovery | Every change goes to an operation journal in app storage. A crash or an Android kill restores the session with its undo history. |
+| Input | Pen draws, finger pans and zooms, palm ignored. Floating toolbar, right-handed defaults. Customisable shortcuts with standard defaults. |
+| Entry points | Share / Open with, recent files home, batch queue, drag from split screen. |
+| Word output | Clean edits, not tracked changes. |
+| Templates | Canva-style: every text box, placeholder, image and table cell is editable on the canvas. |
+| Fonts | Free metric-compatible fonts (Carlito, Caladea, Liberation) plus a Fonts folder for your own font files. |
+| Sync | Every 3 months and on demand. Failures open a GitHub issue and start a Claude Code fix on a separate branch. Nothing merges by itself. |
+| Release | Green builds become draft GitHub Releases. You publish. Obtainium on the Pad installs. |
+| Signing key | GitHub Actions secret, with a backup in a private Google Drive folder that you keep. |
+| Tests | Generated fixtures in the repo. An optional private set of real documents stays on the Pad and is never uploaded. |
+
+## Optimizations added under proxy
+
+1. **Upstream as a pinned submodule plus a patch series, not a merged fork.**
+   `upstream/` is a git submodule pinned to a release tag. Our changes to
+   upstream files live in `surgery/patches/` as a few small patches. A sync
+   moves the pin and re-applies the patches. The repo stays small, our history
+   never mixes with upstream history, and a conflict is a single patch that
+   fails to apply.
+2. **Native Termux LibreOffice.** Termux's `x11-repo` packages LibreOffice
+   directly, so the helper needs no proot Debian. That saves about 1 GB and
+   starts faster.
+3. **One render path.** LibreOffice renders only the changed page to PDF.
+   MuPDF draws it and reports text geometry for tap targets. The PDF viewer and
+   the Word / slide canvas share one engine and one cache. LibreOffice never
+   saves the document; `doc_core` makes every edit, which avoids LibreOffice
+   round-trip losses.
+4. **Lean MuPDF.** Built with only the `tesseract`, `docx-output` and `img`
+   features. Bundled OCR uses Tesseract's fast English model, roughly 3x faster
+   on the tablet than the best model.
+5. **Tablet tuning.** Tile rendering with a low-resolution first pass. A page
+   cache capped by available memory. Thumbnails cached on disk by file hash.
+   Batch workers sized to performance cores and slowed when Android reports
+   thermal pressure. Long jobs run in a foreground service.
+6. **Fast, safe Office saves.** Untouched ZIP entries are raw-copied without
+   recompression, so saves are fast and the check is a hash comparison.
+7. **Smaller phase 1 APK.** A compile-time feature keeps ArtCraft's AI screens
+   and their dependencies out of the Android build.
+8. **Fast CI.** arm64 only for release. Rust, Gradle and C caches. Host tests of
+   `doc_core` run first, so a broken change fails in minutes, not after a full
+   Android build.
+9. **Privacy.** Upstream's `index.html` loads Google Analytics and Microsoft
+   Clarity (session recording, which would capture what is on screen) plus
+   remote Google Fonts. Patch 0002 removes all three and leaves harmless
+   stubs, so documents stay private and the app works offline. CI fails if
+   they ever come back.
+10. **Own Android identity.** Package id `app.surgeryforfiles`, name "Surgery
+    for Files". It can never clash with an official ArtCraft Android app.
+    Set by `surgery/android/tauri.android.conf.json`, which Tauri merges only
+    on Android, so it needs no patch.
+11. **Lockfile stays out of patches.** Cargo adds our crates to `Cargo.lock`
+    by itself, so upstream lockfile changes can never cause a sync conflict.
+
+## Patches to upstream (M0)
+
+| Patch                            | What it changes                                          |
+|----------------------------------|----------------------------------------------------------|
+| 0001-docs-tab                    | adds the Document Surgery tab; default on Android        |
+| 0002-no-trackers-offline         | removes analytics, session recording and remote fonts    |
+| 0003-android-windows             | mobile main window; pop-up sign-in windows say "not yet" |
+| 0004-register-doc-surgery        | registers the plugin and its permission                  |
+
+## Layout
+
+```
+upstream/                         ArtCraft, git submodule, pinned to a release tag
+surgery/
+  crates/doc_core/                pure Rust engine: MuPDF, OOXML, safe save, journal
+  crates/tauri-plugin-doc-surgery Tauri commands + Android (Kotlin) pieces
+  frontend/doc-surgery/           React UI (copied to frontend/surgery/ in the work tree)
+  android/                        Android project (gen/) and app identity
+  termux-helper/                  installer and warm LibreOffice service
+  patches/                        the small set of changes to upstream files
+  scripts/                        assemble.sh, sync-upstream.sh
+.github/workflows/                build, sync, Claude fix
+docs/                             this plan and setup guides
+```
+
+`surgery/scripts/assemble.sh` builds a work tree at `build/artcraft` from the
+pinned upstream tag, applies the patches and links the overlay in. All builds
+run from that work tree. The submodule itself stays clean.
+
+## Milestones
+
+- **M0** Repo setup, upstream pin, assemble and sync scripts, `doc_core`
+  foundations, ArtCraft shell on Android, CI, signing, draft releases.
+- **M1** PDF: merge, split, reorder, delete, stylus markup, signatures, true
+  redaction, OCR, compression, text and image extraction. No Termux needed.
+- **M2** Termux helper, Word find and replace across formatting, templates,
+  tables, on-canvas Word editing, Word to PDF.
+- **M3** PPTX: merge decks, extract slides, bulk text and image swaps, speaker
+  notes, on-canvas slide editing, PPTX to PDF.
+- **M4** Batch queue polish, split-screen drag, PDF to Office conversion.
+- **Phase 2** ArtCraft's AI features on Android.
+
+## Risks
+
+1. **Termux setup.** Termux must come from F-Droid or GitHub, not the Play
+   Store. `allow-external-apps = true` must be set once in `termux.properties`.
+2. **On-canvas Word editing has limits.** Text, images, table cells and basic
+   formatting. Anything unsupported is reported in the UI, never faked.
+3. **Upstream may drop Tauri.** Its rules prefer Rust-only apps. `doc_core`
+   would be unaffected; the React UI would need porting.
+4. **Split-screen drag** needs a Kotlin bridge. If it is not smooth it is
+   dropped and reported.
+5. **Claude fix** needs an `ANTHROPIC_API_KEY` secret or the Claude GitHub App,
+   and each attempt costs tokens.
+6. **Build time.** About 20 to 40 minutes per Android build. Free on a public
+   repo.
+7. **AGPL.** This project cannot be contributed back to ArtCraft upstream.
