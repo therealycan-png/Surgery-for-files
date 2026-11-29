@@ -1,0 +1,11 @@
+# Host-side workspace for our own crates, used for fast tests without ArtCraft.
+# The crates are self-contained (no workspace inheritance) because
+# surgery/scripts/assemble.sh also copies them into ArtCraft's workspace.
+[workspace]
+resolver = "2"
+members = ["crates/doc_core"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
