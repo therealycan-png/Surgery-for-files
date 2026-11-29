@@ -64,6 +64,9 @@ during the planning interview and the optimizations added afterwards.
    profile: size-optimised, with the document engine and MuPDF kept at full
    speed. The full ArtCraft build still runs in CI (type-check for Android)
    so phase 2 is one switch, not a port.
+   Result: the APK went from 96 MB to 12 MB. The C++ runtime is linked
+   statically into the one native library (about 1 MB) instead of shipping
+   the NDK's 9 MB `libc++_shared.so`.
 8. **Fast CI.** arm64 only for release. Rust, Gradle and C caches. Host tests of
    `doc_core` run first, so a broken change fails in minutes, not after a full
    Android build.

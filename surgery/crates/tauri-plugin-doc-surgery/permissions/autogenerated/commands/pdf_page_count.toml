@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-pdf-page-count"
+description = "Enables the pdf_page_count command without any pre-configured scope."
+commands.allow = ["pdf_page_count"]
+
+[[permission]]
+identifier = "deny-pdf-page-count"
+description = "Denies the pdf_page_count command without any pre-configured scope."
+commands.deny = ["pdf_page_count"]
