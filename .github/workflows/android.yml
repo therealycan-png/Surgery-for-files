@@ -1,0 +1,157 @@
+# Builds the Surgery for Files APK for the OnePlus Pad 3 (arm64).
+#
+# Order is cheapest first: engine tests on Linux (minutes), then the patch
+# check, then the full Android build. A release is only ever a DRAFT; you
+# publish it yourself and Obtainium picks it up.
+name: Android APK
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore: ["docs/**", "**.md"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Create a draft release with the APK"
+        type: boolean
+        default: false
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  issues: write
+
+env:
+  NDK_VERSION: "28.2.13676358"
+  TAURI_CLI: "@tauri-apps/cli@2.10.0"
+  SQLX_OFFLINE: "true"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  engine-tests:
+    name: doc_core tests (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: surgery -> target
+      - name: Test the document engine
+        working-directory: surgery
+        run: cargo test -p doc_core
+
+  apk:
+    name: APK (arm64)
+    needs: engine-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android/sdk/ndk /usr/local/.ghcup
+
+      - name: Assemble upstream + patches + our code
+        run: surgery/scripts/assemble.sh
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android platform and NDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;${NDK_VERSION}"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: build/artcraft -> target
+          shared-key: android-arm64
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: build/artcraft/frontend/package-lock.json
+
+      - name: Build the frontend
+        working-directory: build/artcraft/frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx nx run artcraft:build --skip-nx-cache
+          if grep -q "googletagmanager\|clarity.ms" apps/artcraft/dist/index.html; then
+            echo "::error::Trackers came back in index.html; patch 0002 needs a look."
+            exit 1
+          fi
+
+      - name: Build the APK
+        working-directory: build/artcraft/crates/desktop/artcraft
+        run: |
+          source "$GITHUB_WORKSPACE/surgery/scripts/android-env.sh"
+          npx --yes "$TAURI_CLI" android build --apk --target aarch64 --ci \
+            --config '{"build":{"beforeBuildCommand":""}}'
+
+      - name: Sign the APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          apk="$(find build/artcraft/crates/desktop/artcraft/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)"
+          [[ -n "$apk" ]] || { echo "::error::no APK was produced"; exit 1; }
+          mkdir -p dist
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          "$bt/zipalign" -f -p 4 "$apk" dist/aligned.apk
+          if [[ -z "$KEYSTORE_B64" ]]; then
+            echo "::warning::No signing key secret is set. The APK is unsigned and will not install."
+            mv dist/aligned.apk dist/surgery-for-files-unsigned.apk
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/release.jks" \
+            --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            --out dist/surgery-for-files.apk dist/aligned.apk
+          "$bt/apksigner" verify dist/surgery-for-files.apk
+          rm -f dist/aligned.apk "$RUNNER_TEMP/release.jks"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: surgery-for-files-apk
+          path: dist/*.apk
+          if-no-files-found: error
+
+      - name: Draft release
+        if: >-
+          (github.event_name == 'workflow_dispatch' && inputs.release) ||
+          startsWith(github.ref, 'refs/heads/sync/')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          tag_name: app-v0.1.${{ github.run_number }}
+          name: Surgery for Files 0.1.${{ github.run_number }}
+          body_path: build/assemble-report.txt
+          files: dist/*.apk
+
+      - name: Open an issue if a sync build broke
+        if: failure() && startsWith(github.ref, 'refs/heads/sync/')
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const branch = context.ref.replace('refs/heads/', '');
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `Upstream sync: APK build failed on ${branch}`,
+              labels: ['upstream-sync-failed'],
+              body: `The Android build for \`${branch}\` failed.\n\nRun: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}\n\nNothing was merged or released.`,
+            });

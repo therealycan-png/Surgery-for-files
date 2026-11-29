@@ -1,0 +1,64 @@
+# When an upstream sync fails, ask Claude Code to try a fix on its own branch
+# and open a pull request for you to review. It never merges or releases.
+#
+# Needs the repository secret ANTHROPIC_API_KEY. Without it this workflow
+# only leaves a comment saying so. Each attempt uses API credits.
+name: Claude sync fix
+
+on:
+  issues:
+    types: [opened, labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  fix:
+    if: contains(github.event.issue.labels.*.name, 'upstream-sync-failed')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check for the API key
+        id: key
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: echo "present=$([[ -n "$KEY" ]] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+
+      - name: Explain the missing key
+        if: steps.key.outputs.present == 'no'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: 'Automatic fixing is off because the repository has no `ANTHROPIC_API_KEY` secret. Add it under Settings > Secrets and variables > Actions to turn it on.',
+            });
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'yes'
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - uses: anthropics/claude-code-action@v1
+        if: steps.key.outputs.present == 'yes'
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            An automatic upstream sync of ArtCraft failed. Issue #${{ github.event.issue.number }}
+            holds the report. Read docs/PLAN.md first.
+
+            Rules:
+            - Only change files under surgery/ (most often surgery/patches/*.patch).
+              Never edit upstream/ by hand; it is a pinned submodule.
+            - Reproduce with surgery/scripts/assemble.sh and, for engine failures,
+              `cargo test -p doc_core` in surgery/.
+            - Never weaken, skip or delete a test to make it pass.
+            - Work on a new branch and open a pull request that explains the cause and
+              the fix. Never merge, never push to the default branch, never release.
+            - If you cannot fix it safely, comment on the issue with what you found.
