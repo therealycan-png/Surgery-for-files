@@ -74,7 +74,23 @@ mkdir -p "$WORK/frontend/surgery"
 cp -R "$ROOT/surgery/frontend/." "$WORK/frontend/surgery/"
 # Android identity (name, package id, min SDK). Tauri merges this file over
 # tauri.conf.json only when building for Android, so no patch is needed.
-cp "$ROOT/surgery/android/tauri.android.conf.json" "$WORK/crates/desktop/artcraft/"
+# The Android Content Security Policy is upstream's current policy minus the
+# analytics, session-recording and remote-font hosts, built fresh on every
+# assemble so it follows upstream changes.
+python3 - "$WORK/crates/desktop/artcraft/tauri.conf.json" \
+  "$ROOT/surgery/android/tauri.android.conf.json" \
+  "$WORK/crates/desktop/artcraft/tauri.android.conf.json" <<'PY'
+import json, sys
+upstream, ours, out = sys.argv[1:4]
+BLOCKED = ("google-analytics.com", "googletagmanager.com", "clarity.ms",
+           "fonts.googleapis.com", "fonts.gstatic.com")
+csp = json.load(open(upstream))["app"]["security"]["csp"]
+clean = {k: [v for v in vals if not any(b in v for b in BLOCKED)] for k, vals in csp.items()}
+conf = json.load(open(ours))
+conf.setdefault("app", {}).setdefault("security", {})["csp"] = clean
+json.dump(conf, open(out, "w"), indent=2)
+PY
+log "android config written (CSP without tracker hosts)"
 # Gradle calls `npm run tauri` in the Tauri crate, so the CLI is pinned there.
 cp "$ROOT/surgery/android/package.json" "$ROOT/surgery/android/package-lock.json" \
   "$WORK/crates/desktop/artcraft/"

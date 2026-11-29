@@ -104,6 +104,12 @@ jobs:
           npm run tauri -- android build --apk --target aarch64 --ci \
             --config '{"build":{"beforeBuildCommand":""}}'
 
+      - name: Check the APK will load on the tablet
+        run: |
+          source surgery/scripts/android-env.sh
+          apk="$(find build/artcraft/crates/desktop/artcraft/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)"
+          surgery/scripts/check-apk.sh "$apk"
+
       - name: Sign the APK
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
