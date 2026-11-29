@@ -48,12 +48,20 @@ impl Journal {
                 }
             }
         }
-        let file = OpenOptions::new().create(true).read(true).append(true).open(path)?;
+        let file = OpenOptions::new()
+            .create(true)
+            .read(true)
+            .append(true)
+            .open(path)?;
         // Cut off a torn tail so the next append starts on a clean line.
         if file.metadata()?.len() != good_len {
             file.set_len(good_len)?;
         }
-        Ok(Self { path: path.to_path_buf(), file, entries })
+        Ok(Self {
+            path: path.to_path_buf(),
+            file,
+            entries,
+        })
     }
 
     /// Records one operation and makes it durable before returning.

@@ -13,7 +13,10 @@ fn edited_name_keeps_the_original_name_and_extension() {
     let name = edited_name("Thesis final.v2.docx", &when);
     assert!(name.starts_with("Thesis final.v2 (edited "));
     assert!(name.ends_with(").docx"));
-    assert!(!name.contains(':'), "colons are not allowed on some Android storage");
+    assert!(
+        !name.contains(':'),
+        "colons are not allowed on some Android storage"
+    );
 }
 
 #[test]

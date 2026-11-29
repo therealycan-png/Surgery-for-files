@@ -11,7 +11,10 @@ pub fn pdf_with_pages(dir: &Path, name: &str, labels: &[&str]) -> PathBuf {
     let mut objects: Vec<String> = Vec::new();
     objects.push("<< /Type /Catalog /Pages 2 0 R >>".into());
     let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", 4 + i * 2)).collect();
-    objects.push(format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")));
+    objects.push(format!(
+        "<< /Type /Pages /Kids [{}] /Count {n} >>",
+        kids.join(" ")
+    ));
     objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into());
     for (i, label) in labels.iter().enumerate() {
         let content_id = 5 + i * 2;
@@ -20,7 +23,10 @@ pub fn pdf_with_pages(dir: &Path, name: &str, labels: &[&str]) -> PathBuf {
              /Resources << /Font << /F1 3 0 R >> >> /Contents {content_id} 0 R >>"
         ));
         let stream = format!("BT /F1 24 Tf 72 700 Td ({label}) Tj ET");
-        objects.push(format!("<< /Length {} >>\nstream\n{stream}\nendstream", stream.len()));
+        objects.push(format!(
+            "<< /Length {} >>\nstream\n{stream}\nendstream",
+            stream.len()
+        ));
     }
 
     let mut out = b"%PDF-1.7\n".to_vec();

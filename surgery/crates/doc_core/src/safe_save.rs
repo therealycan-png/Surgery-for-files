@@ -79,7 +79,10 @@ impl VerifiedOutput {
             Ok(()) => Ok(target),
             Err(e) if e.error.kind() == std::io::ErrorKind::CrossesDevices => {
                 // Staging on another file system: copy, then never replace.
-                let mut out = fs::OpenOptions::new().write(true).create_new(true).open(&target)?;
+                let mut out = fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&target)?;
                 let mut src = fs::File::open(&e.path)?;
                 std::io::copy(&mut src, &mut out)?;
                 out.sync_all()?;
@@ -119,7 +122,9 @@ pub fn guard_not_original(target: &Path, originals: &[&Path]) -> Result<()> {
     let target_real = canonical_or_self(target);
     for original in originals {
         if canonical_or_self(original) == target_real {
-            return Err(Error::WouldOverwriteOriginal(original.display().to_string()));
+            return Err(Error::WouldOverwriteOriginal(
+                original.display().to_string(),
+            ));
         }
     }
     Ok(())

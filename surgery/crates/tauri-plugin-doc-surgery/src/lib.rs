@@ -56,7 +56,10 @@ async fn pdf_merge<R: Runtime>(
     inputs: Vec<String>,
     out_dir: String,
 ) -> Result<String, String> {
-    let inputs = inputs.iter().map(|p| local_path(p)).collect::<Result<Vec<_>, _>>()?;
+    let inputs = inputs
+        .iter()
+        .map(|p| local_path(p))
+        .collect::<Result<Vec<_>, _>>()?;
     let staging = staging_dir(&app)?;
     let out_dir = local_path(&out_dir)?;
     run(move || {
@@ -69,18 +72,39 @@ async fn pdf_merge<R: Runtime>(
 
 /// Builds a new PDF from `pages` (0-based, in order) of `input`.
 #[tauri::command]
-async fn pdf_select<R: Runtime>(app: AppHandle<R>, input: String, pages: Vec<usize>) -> Result<String, String> {
-    one_input(app, input, move |src, staging| doc_core::pdf::select(src, &pages, staging)).await
+async fn pdf_select<R: Runtime>(
+    app: AppHandle<R>,
+    input: String,
+    pages: Vec<usize>,
+) -> Result<String, String> {
+    one_input(app, input, move |src, staging| {
+        doc_core::pdf::select(src, &pages, staging)
+    })
+    .await
 }
 
 #[tauri::command]
-async fn pdf_reorder<R: Runtime>(app: AppHandle<R>, input: String, order: Vec<usize>) -> Result<String, String> {
-    one_input(app, input, move |src, staging| doc_core::pdf::reorder(src, &order, staging)).await
+async fn pdf_reorder<R: Runtime>(
+    app: AppHandle<R>,
+    input: String,
+    order: Vec<usize>,
+) -> Result<String, String> {
+    one_input(app, input, move |src, staging| {
+        doc_core::pdf::reorder(src, &order, staging)
+    })
+    .await
 }
 
 #[tauri::command]
-async fn pdf_delete<R: Runtime>(app: AppHandle<R>, input: String, pages: Vec<usize>) -> Result<String, String> {
-    one_input(app, input, move |src, staging| doc_core::pdf::delete(src, &pages, staging)).await
+async fn pdf_delete<R: Runtime>(
+    app: AppHandle<R>,
+    input: String,
+    pages: Vec<usize>,
+) -> Result<String, String> {
+    one_input(app, input, move |src, staging| {
+        doc_core::pdf::delete(src, &pages, staging)
+    })
+    .await
 }
 
 /// Splits `input` at the given half-open, 0-based ranges `[start, end)`.
@@ -147,9 +171,11 @@ fn save_next_to(
 /// then they are refused with a clear message instead of failing oddly.
 fn local_path(p: &str) -> Result<PathBuf, String> {
     if p.starts_with("content://") {
-        return Err("Files from the Android picker are supported from milestone M1. \
+        return Err(
+            "Files from the Android picker are supported from milestone M1. \
                     This build can only open files by path."
-            .into());
+                .into(),
+        );
     }
     Ok(PathBuf::from(p))
 }

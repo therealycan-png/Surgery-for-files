@@ -81,7 +81,11 @@ pub fn select(input: &Path, pages: &[usize], staging: &Path) -> Result<VerifiedO
         .iter()
         .map(|&p| {
             source.get(p).copied().ok_or_else(|| {
-                Error::Invalid(format!("page {} does not exist (the file has {})", p + 1, source.len()))
+                Error::Invalid(format!(
+                    "page {} does not exist (the file has {})",
+                    p + 1,
+                    source.len()
+                ))
             })
         })
         .collect::<Result<Vec<_>>>()?;
@@ -114,7 +118,9 @@ pub fn reorder(input: &Path, order: &[usize], staging: &Path) -> Result<Verified
         }
     }
     if order.len() != count {
-        return Err(Error::Invalid("the new order must include every page once".into()));
+        return Err(Error::Invalid(
+            "the new order must include every page once".into(),
+        ));
     }
     select(input, order, staging)
 }
@@ -164,7 +170,8 @@ fn save(doc: &PdfDocument, out: &Path) -> Result<()> {
 }
 
 fn expect_pages(out: &Path, expected: &[PageFingerprint]) -> Result<()> {
-    let got = fingerprints(out).map_err(|e| Error::Verify(format!("the result does not open: {e}")))?;
+    let got =
+        fingerprints(out).map_err(|e| Error::Verify(format!("the result does not open: {e}")))?;
     if got.len() != expected.len() {
         return Err(Error::Verify(format!(
             "expected {} pages, got {}",
@@ -173,7 +180,10 @@ fn expect_pages(out: &Path, expected: &[PageFingerprint]) -> Result<()> {
         )));
     }
     if let Some(i) = got.iter().zip(expected).position(|(g, e)| g != e) {
-        return Err(Error::Verify(format!("page {} does not match its source page", i + 1)));
+        return Err(Error::Verify(format!(
+            "page {} does not match its source page",
+            i + 1
+        )));
     }
     Ok(())
 }

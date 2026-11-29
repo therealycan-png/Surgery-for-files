@@ -26,8 +26,14 @@ fn reorder_rejects_an_order_that_drops_or_repeats_a_page() {
     let dir = tempfile::tempdir().unwrap();
     let src = pdf_with_pages(dir.path(), "s.pdf", &["P1", "P2", "P3"]);
     let staging = dir.path().join("staging");
-    assert!(matches!(pdf::reorder(&src, &[0, 0, 1], &staging), Err(Error::Invalid(_))));
-    assert!(matches!(pdf::reorder(&src, &[0, 1], &staging), Err(Error::Invalid(_))));
+    assert!(matches!(
+        pdf::reorder(&src, &[0, 0, 1], &staging),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        pdf::reorder(&src, &[0, 1], &staging),
+        Err(Error::Invalid(_))
+    ));
 }
 
 #[test]
@@ -65,7 +71,7 @@ fn operations_never_change_the_original_files() {
     pdf::merge(&[&a, &b], &staging).unwrap();
     pdf::reorder(&a, &[1, 0], &staging).unwrap();
     pdf::delete(&a, &[0], &staging).unwrap();
-    pdf::split(&a, &[0..1], &staging).unwrap();
+    pdf::split(&a, &[0..1, 1..2], &staging).unwrap();
     assert_eq!((file_hash(&a), file_hash(&b)), before);
 }
 
@@ -77,6 +83,9 @@ fn a_damaged_file_is_an_error_not_a_crash() {
     for (i, bytes) in inputs.iter().enumerate() {
         let bad = dir.path().join(format!("bad{i}.pdf"));
         fs::write(&bad, bytes).unwrap();
-        assert!(pdf::reorder(&bad, &[0], &staging).is_err(), "input {i} was accepted");
+        assert!(
+            pdf::reorder(&bad, &[0], &staging).is_err(),
+            "input {i} was accepted"
+        );
     }
 }
