@@ -15,10 +15,30 @@ use sha2::{Digest, Sha256};
 use crate::error::{Error, Result};
 use crate::safe_save::{write_verified, VerifiedOutput};
 
+pub mod markup;
+pub mod ocr;
+pub mod render;
+
 /// Identifies a page by its size and text, so a check can tell whether an
 /// output page is the source page it should be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PageFingerprint([u8; 32]);
+pub struct PageFingerprint {
+    /// Width and height in hundredths of a point (rounded, so float noise
+    /// does not matter).
+    pub size: [i64; 2],
+    /// SHA-256 of the page's extracted text.
+    pub text: [u8; 32],
+}
+
+impl PageFingerprint {
+    /// The same page turned a quarter or three quarters: width and height swap.
+    fn turned(self) -> Self {
+        Self {
+            size: [self.size[1], self.size[0]],
+            ..self
+        }
+    }
+}
 
 /// Number of pages in the PDF at `path`.
 pub fn page_count(path: &Path) -> Result<usize> {
@@ -35,15 +55,105 @@ pub fn fingerprints(path: &Path) -> Result<Vec<PageFingerprint>> {
         let page = doc.load_page(i)?;
         let b = page.bounds()?;
         let text = page.text(TextExtractOptions::default())?;
-        let mut h = Sha256::new();
-        for v in [b.x0, b.y0, b.x1, b.y1] {
-            // Round to a hundredth of a point so float noise does not matter.
-            h.update(((v * 100.0).round() as i64).to_le_bytes());
-        }
-        h.update(text.as_bytes());
-        out.push(PageFingerprint(h.finalize().into()));
+        out.push(PageFingerprint {
+            size: [
+                ((b.x1 - b.x0) * 100.0).round() as i64,
+                ((b.y1 - b.y0) * 100.0).round() as i64,
+            ],
+            text: Sha256::digest(normalize_text(&text).as_bytes()).into(),
+        });
     }
     Ok(out)
+}
+
+/// Text order can differ slightly after a page is turned; compare words, not
+/// layout.
+fn normalize_text(text: &str) -> String {
+    let mut words: Vec<&str> = text.split_whitespace().collect();
+    words.sort_unstable();
+    words.join(" ")
+}
+
+/// All text of the PDF, page by page, with a clear marker between pages.
+pub fn extract_text(path: &Path) -> Result<String> {
+    let doc = Document::open(path)?;
+    let mut out = String::new();
+    for i in 0..doc.page_count()? {
+        let text = doc.load_page(i)?.text(TextExtractOptions::default())?;
+        out.push_str(&format!("--- Page {} ---\n", i + 1));
+        out.push_str(text.trim_end());
+        out.push_str("\n\n");
+    }
+    Ok(out)
+}
+
+/// Turns `pages` by `degrees` (a multiple of 90; positive is clockwise).
+pub fn rotate(
+    input: &Path,
+    pages: &[usize],
+    degrees: i32,
+    staging: &Path,
+) -> Result<VerifiedOutput> {
+    if degrees % 90 != 0 {
+        return Err(Error::Invalid(
+            "pages can only be turned in quarter turns".into(),
+        ));
+    }
+    if pages.is_empty() {
+        return Err(Error::Invalid("pick at least one page to turn".into()));
+    }
+    let source = fingerprints(input)?;
+    let quarter = (degrees / 90).rem_euclid(2) == 1;
+    let mut expected = source.clone();
+    for &p in pages {
+        let fp = source
+            .get(p)
+            .ok_or_else(|| Error::Invalid(format!("page {} does not exist", p + 1)))?;
+        expected[p] = if quarter { fp.turned() } else { *fp };
+    }
+    write_verified(
+        staging,
+        ".pdf",
+        |out| {
+            let doc = PdfDocument::open(input)?;
+            for &p in pages {
+                let mut page = doc.load_pdf_page(p as i32)?;
+                let now = page.rotation()?;
+                page.set_rotation((now + degrees).rem_euclid(360))?;
+            }
+            save(&doc, out)
+        },
+        |out| expect_pages(out, &expected),
+    )
+}
+
+/// Rewrites the file without changing any page: drops unused and duplicate
+/// objects and compresses streams, fonts and uncompressed images losslessly.
+/// Returns `None` when that would not make the file smaller.
+pub fn optimize(input: &Path, staging: &Path) -> Result<Option<VerifiedOutput>> {
+    let before = std::fs::metadata(input)?.len();
+    let expected = fingerprints(input)?;
+    let out = write_verified(
+        staging,
+        ".pdf",
+        |out| {
+            let doc = PdfDocument::open(input)?;
+            let out = out
+                .to_str()
+                .ok_or_else(|| Error::Invalid("the temp path is not valid UTF-8".into()))?;
+            let mut options = PdfWriteOptions::default();
+            options
+                .set_garbage_level(3)
+                .set_compress(true)
+                .set_compress_fonts(true)
+                .set_compress_images(true);
+            doc.save_with_options(out, options)?;
+            Ok(())
+        },
+        |out| expect_pages(out, &expected),
+    )?;
+    let after = std::fs::metadata(out.path())?.len();
+    Ok((after < before).then_some(out))
 }
 
 /// Joins `inputs` in order into one PDF.
@@ -158,7 +268,7 @@ pub fn split(input: &Path, ranges: &[Range<usize>], staging: &Path) -> Result<Ve
         .collect()
 }
 
-fn save(doc: &PdfDocument, out: &Path) -> Result<()> {
+pub(crate) fn save(doc: &PdfDocument, out: &Path) -> Result<()> {
     let out = out
         .to_str()
         .ok_or_else(|| Error::Invalid("the temp path is not valid UTF-8".into()))?;
@@ -166,6 +276,37 @@ fn save(doc: &PdfDocument, out: &Path) -> Result<()> {
     // Drop objects no page uses any more, and compress streams.
     options.set_garbage(true).set_compress(true);
     doc.save_with_options(out, options)?;
+    Ok(())
+}
+
+/// Checks `out` has as many pages as `source` and that every page not listed
+/// in `changed` is exactly the source page.
+pub(crate) fn expect_pages_except(
+    out: &Path,
+    source: &[PageFingerprint],
+    changed: &[usize],
+) -> Result<()> {
+    let got =
+        fingerprints(out).map_err(|e| Error::Verify(format!("the result does not open: {e}")))?;
+    if got.len() != source.len() {
+        return Err(Error::Verify(format!(
+            "expected {} pages, got {}",
+            source.len(),
+            got.len()
+        )));
+    }
+    for (i, (g, s)) in got.iter().zip(source).enumerate() {
+        if changed.contains(&i) {
+            if g.size != s.size {
+                return Err(Error::Verify(format!("page {} changed size", i + 1)));
+            }
+        } else if g != s {
+            return Err(Error::Verify(format!(
+                "page {} changed but should not have",
+                i + 1
+            )));
+        }
+    }
     Ok(())
 }
 

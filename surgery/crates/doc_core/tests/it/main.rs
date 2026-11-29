@@ -3,5 +3,8 @@
 
 mod fixtures;
 mod journal;
+mod pdf_markup;
+mod pdf_ocr;
 mod pdf_pages;
+mod pdf_tools;
 mod safe_save;

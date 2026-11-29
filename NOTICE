@@ -16,3 +16,6 @@ Third-party components
   Copyright Artifex Software, Inc. AGPL-3.0.
 
 - Tesseract OCR, bundled inside MuPDF. Apache-2.0.
+
+- Tesseract "tessdata_fast" English model (surgery/assets/tessdata/eng.traineddata),
+  from https://github.com/tesseract-ocr/tessdata_fast. Apache-2.0.
