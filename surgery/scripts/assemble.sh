@@ -75,6 +75,9 @@ cp -R "$ROOT/surgery/frontend/." "$WORK/frontend/surgery/"
 # Android identity (name, package id, min SDK). Tauri merges this file over
 # tauri.conf.json only when building for Android, so no patch is needed.
 cp "$ROOT/surgery/android/tauri.android.conf.json" "$WORK/crates/desktop/artcraft/"
+# Gradle calls `npm run tauri` in the Tauri crate, so the CLI is pinned there.
+cp "$ROOT/surgery/android/package.json" "$ROOT/surgery/android/package-lock.json" \
+  "$WORK/crates/desktop/artcraft/"
 # The generated Android project (from `tauri android init`) lives with our code.
 if [[ -d "$ROOT/surgery/android/gen" ]]; then
   mkdir -p "$WORK/crates/desktop/artcraft/gen"

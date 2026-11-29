@@ -1,0 +1,12 @@
+{
+  "name": "surgery-for-files-android-build",
+  "private": true,
+  "description": "Pins the Tauri CLI that Gradle calls during the Android build",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.10.0"
+  }
+}

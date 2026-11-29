@@ -27,7 +27,6 @@ permissions:
 
 env:
   NDK_VERSION: "28.2.13676358"
-  TAURI_CLI: "@tauri-apps/cli@2.10.0"
   SQLX_OFFLINE: "true"
   CARGO_TERM_COLOR: always
 
@@ -101,7 +100,8 @@ jobs:
         working-directory: build/artcraft/crates/desktop/artcraft
         run: |
           source "$GITHUB_WORKSPACE/surgery/scripts/android-env.sh"
-          npx --yes "$TAURI_CLI" android build --apk --target aarch64 --ci \
+          npm ci --no-audit --no-fund
+          npm run tauri -- android build --apk --target aarch64 --ci \
             --config '{"build":{"beforeBuildCommand":""}}'
 
       - name: Sign the APK
