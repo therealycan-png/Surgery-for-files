@@ -1,0 +1,38 @@
+diff --git a/crates/desktop/artcraft/Cargo.toml b/crates/desktop/artcraft/Cargo.toml
+index 51ff6bc..f05c826 100644
+--- a/crates/desktop/artcraft/Cargo.toml
++++ b/crates/desktop/artcraft/Cargo.toml
+@@ -83,6 +83,9 @@ url.workspace = true
+ tauri-plugin-http = { path = "../../vendor/tauri-plugin-http" }
+ tauri-plugin-opener = "2"
+ 
++# Surgery for Files: offline document surgery (code lives in surgery/).
++tauri-plugin-doc-surgery = { path = "../../../surgery/crates/tauri-plugin-doc-surgery" }
++
+ # # Transparent title bar on MacOS
+ # # NB: See the notes here:
+ # # https://v2.tauri.app/learn/window-customization/
+diff --git a/crates/desktop/artcraft/capabilities/default.json b/crates/desktop/artcraft/capabilities/default.json
+index 9e286ef..49d15ea 100644
+--- a/crates/desktop/artcraft/capabilities/default.json
++++ b/crates/desktop/artcraft/capabilities/default.json
+@@ -14,6 +14,7 @@
+     "core:window:allow-toggle-maximize",
+     "core:window:default",
+     "dialog:default",
++    "doc-surgery:default",
+     "http:allow-fetch",
+     "log:default",
+     "upload:allow-download",
+diff --git a/crates/desktop/artcraft/src/lib.rs b/crates/desktop/artcraft/src/lib.rs
+index 643c671..b358d96 100644
+--- a/crates/desktop/artcraft/src/lib.rs
++++ b/crates/desktop/artcraft/src/lib.rs
+@@ -159,6 +159,7 @@ pub fn run() {
+     .plugin(tauri_plugin_http::init())
+     .plugin(tauri_plugin_opener::init())
+     .plugin(tauri_plugin_upload::init())
++    .plugin(tauri_plugin_doc_surgery::init())
+     .setup(move |app| {
+       // TODO(bt): This is broken on windows
+       // log_environment_details();

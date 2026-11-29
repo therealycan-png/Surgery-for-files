@@ -1,0 +1,13 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "Every Surgery for Files command. All of them only read the files they are given and write new files; none can overwrite an input."
+permissions = [
+  "allow-engine-info",
+  "allow-pdf-page-count",
+  "allow-pdf-merge",
+  "allow-pdf-select",
+  "allow-pdf-reorder",
+  "allow-pdf-delete",
+  "allow-pdf-split",
+]

@@ -1,0 +1,59 @@
+diff --git a/frontend/apps/artcraft/app/src/pages/MainApp.tsx b/frontend/apps/artcraft/app/src/pages/MainApp.tsx
+index b35bebd..b48d373 100644
+--- a/frontend/apps/artcraft/app/src/pages/MainApp.tsx
++++ b/frontend/apps/artcraft/app/src/pages/MainApp.tsx
+@@ -12,6 +12,7 @@
+ 
+ import { lazy, Suspense, useEffect } from "react";
+ import { useSignals } from "@preact/signals-react/runtime";
++import { DocsWorkspace } from "@surgery/doc-surgery";
+ 
+ import { TopBar } from "~/components";
+ import { ErrorDialog } from "~/components";
+@@ -243,6 +244,12 @@ const TabBody = ({ sceneToken }: { sceneToken?: string }) => {
+   // wrapping <div> scopes them so they don't stack as siblings of
+   // the TopBar at the MainApp root.
+   switch (activeTabId) {
++    case "DOCS":
++      return (
++        <div className="h-full w-full">
++          <DocsWorkspace />
++        </div>
++      );
+     case "3D":
+       return <PageScene sceneToken={sceneToken} />;
+     case "APPS":
+diff --git a/frontend/apps/artcraft/app/src/pages/Stores/TabState.ts b/frontend/apps/artcraft/app/src/pages/Stores/TabState.ts
+index e42a04f..1fbd5cc 100644
+--- a/frontend/apps/artcraft/app/src/pages/Stores/TabState.ts
++++ b/frontend/apps/artcraft/app/src/pages/Stores/TabState.ts
+@@ -18,9 +18,13 @@ export type TabId =
+   | "STORYBOARD"
+   | "BACKGROUND_CHANGE"
+   | "VIDEO_EDITOR"
+-  | "MOODBOARD";
++  | "MOODBOARD"
++  | "DOCS";
+ 
+-const DEFAULT_TAB: TabId = "APPS";
++// Surgery for Files: the Android build opens on Document Surgery.
++const IS_ANDROID =
++  typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
++const DEFAULT_TAB: TabId = IS_ANDROID ? "DOCS" : "APPS";
+ 
+ interface TabState {
+   // Current active tab
+diff --git a/frontend/tsconfig.base.json b/frontend/tsconfig.base.json
+index 69cb314..d08216d 100644
+--- a/frontend/tsconfig.base.json
++++ b/frontend/tsconfig.base.json
+@@ -24,6 +24,9 @@
+     ],
+     "baseUrl": ".",
+     "paths": {
++      "@surgery/doc-surgery": [
++        "surgery/doc-surgery/src/index.ts"
++      ],
+       "~/*": [
+         "apps/artcraft/app/src/*"
+       ],

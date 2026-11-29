@@ -1,0 +1,12 @@
+{
+  "name": "@surgery/doc-surgery",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "main": "./src/index.ts",
+  "peerDependencies": {
+    "@tauri-apps/api": "^2.11.0",
+    "react": "*"
+  }
+}

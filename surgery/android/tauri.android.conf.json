@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Surgery for Files",
+  "version": "0.1.0",
+  "identifier": "app.surgeryforfiles",
+  "bundle": {
+    "android": {
+      "minSdkVersion": 26
+    }
+  }
+}

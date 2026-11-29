@@ -1,0 +1,18 @@
+[package]
+name = "tauri-plugin-doc-surgery"
+version = "0.1.0"
+description = "Tauri commands for Surgery for Files (wraps doc_core)"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+links = "tauri-plugin-doc-surgery"
+
+[dependencies]
+doc_core = { path = "../doc_core" }
+tauri = { version = "2.11", default-features = false }
+serde = { version = "1", features = ["derive"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+log = "0.4"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

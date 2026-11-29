@@ -1,0 +1,147 @@
+diff --git a/crates/desktop/artcraft/src/core/lifecycle/startup/setup_main_window.rs b/crates/desktop/artcraft/src/core/lifecycle/startup/setup_main_window.rs
+index 391b638..39687a0 100644
+--- a/crates/desktop/artcraft/src/core/lifecycle/startup/setup_main_window.rs
++++ b/crates/desktop/artcraft/src/core/lifecycle/startup/setup_main_window.rs
+@@ -7,6 +7,17 @@ pub async fn setup_main_window(
+   app: &AppHandle,
+ ) -> AnyhowResult<()> {
+ 
++  // Surgery for Files: Android has one full-screen window and none of the
++  // desktop sizing or title-bar options.
++  #[cfg(mobile)]
++  {
++    WebviewWindowBuilder::new(app, MAIN_WINDOW_NAME, WebviewUrl::default())
++        .background_color(Color(0, 0, 0, 0))
++        .build()?;
++    return Ok(());
++  }
++
++  #[cfg(desktop)]
+   let win_builder =
+       WebviewWindowBuilder::new(app, MAIN_WINDOW_NAME, WebviewUrl::default())
+           .title("ArtCraft")
+@@ -40,6 +51,7 @@ pub async fn setup_main_window(
+   #[cfg(target_os = "macos")]
+   install_macos_app_menu(app)?;
+ 
++  #[cfg(desktop)]
+   let _window = win_builder.build()?;
+ 
+   Ok(())
+diff --git a/crates/desktop/artcraft/src/services/grok/windows/grok_login_window/grok_login_window_open.rs b/crates/desktop/artcraft/src/services/grok/windows/grok_login_window/grok_login_window_open.rs
+index 2eeb173..85bd788 100644
+--- a/crates/desktop/artcraft/src/services/grok/windows/grok_login_window/grok_login_window_open.rs
++++ b/crates/desktop/artcraft/src/services/grok/windows/grok_login_window/grok_login_window_open.rs
+@@ -26,6 +26,19 @@ pub (super) static GROK_LOGIN_URL: Lazy<Url> = Lazy::new(|| {
+   Url::parse("https://accounts.x.ai/sign-in?redirect=grok-com").expect("URL should parse")
+ });
+ 
++// Surgery for Files: desktop pop-up windows (sign-in, billing) are phase 2
++// on Android. Say so plainly instead of failing to compile.
++#[cfg(mobile)]
++#[allow(unused_variables)]
++pub async fn grok_login_window_open(
++  app: &AppHandle,
++  app_data_root: &AppDataRoot,
++  grok_creds_manager: &GrokCredentialManager,
++) -> AnyhowResult<()> {
++  Err(anyhow!("This window is not available on Android yet."))
++}
++
++#[cfg(desktop)]
+ pub async fn grok_login_window_open(
+   app: &AppHandle,
+   app_data_root: &AppDataRoot,
+diff --git a/crates/desktop/artcraft/src/services/midjourney/windows/open_midjourney_login_window.rs b/crates/desktop/artcraft/src/services/midjourney/windows/open_midjourney_login_window.rs
+index 0f4e3d9..10db0dd 100644
+--- a/crates/desktop/artcraft/src/services/midjourney/windows/open_midjourney_login_window.rs
++++ b/crates/desktop/artcraft/src/services/midjourney/windows/open_midjourney_login_window.rs
+@@ -20,6 +20,15 @@ pub(super) const MIDJOURNEY_HOMEPAGE_URL_STR: &str = "https://www.midjourney.com
+ 
+ pub(super) static MIDJOURNEY_HOMEPAGE_URL: Lazy<Url> = Lazy::new(|| Url::parse(MIDJOURNEY_HOMEPAGE_URL_STR).expect("URL should parse"));
+ 
++// Surgery for Files: desktop pop-up windows (sign-in, billing) are phase 2
++// on Android. Say so plainly instead of failing to compile.
++#[cfg(mobile)]
++#[allow(unused_variables)]
++pub async fn open_midjourney_login_window(app: &AppHandle, app_data_root: &AppDataRoot, mj_creds_manager: &MidjourneyCredentialManager) -> AnyhowResult<()> {
++  Err(anyhow!("This window is not available on Android yet."))
++}
++
++#[cfg(desktop)]
+ pub async fn open_midjourney_login_window(app: &AppHandle, app_data_root: &AppDataRoot, mj_creds_manager: &MidjourneyCredentialManager) -> AnyhowResult<()> {
+   if app.get_window(MIDJOURNEY_LOGIN_WINDOW_NAME).is_some() {
+     return Err(anyhow!("Login window already open"));
+diff --git a/crates/desktop/artcraft/src/services/sora/windows/sora_login_window/open_sora_login_window.rs b/crates/desktop/artcraft/src/services/sora/windows/sora_login_window/open_sora_login_window.rs
+index c18d637..aee5b91 100644
+--- a/crates/desktop/artcraft/src/services/sora/windows/sora_login_window/open_sora_login_window.rs
++++ b/crates/desktop/artcraft/src/services/sora/windows/sora_login_window/open_sora_login_window.rs
+@@ -30,6 +30,19 @@ pub (super) static SORA_LOGIN_URL: Lazy<Url> = Lazy::new(|| {
+ //  Url::parse(SORA_ROOT_URL_STR).expect("URL should parse")
+ //});
+ 
++// Surgery for Files: desktop pop-up windows (sign-in, billing) are phase 2
++// on Android. Say so plainly instead of failing to compile.
++#[cfg(mobile)]
++#[allow(unused_variables)]
++pub async fn open_sora_login_window(
++  app: &AppHandle,
++  app_data_root: &AppDataRoot,
++  sora_creds_manager: &SoraCredentialManager,
++) -> AnyhowResult<()> {
++  Err(anyhow!("This window is not available on Android yet."))
++}
++
++#[cfg(desktop)]
+ pub async fn open_sora_login_window(
+   app: &AppHandle,
+   app_data_root: &AppDataRoot,
+diff --git a/crates/desktop/artcraft/src/services/storyteller/windows/open_storyteller_billing_window.rs b/crates/desktop/artcraft/src/services/storyteller/windows/open_storyteller_billing_window.rs
+index 0f22805..67a8f0b 100644
+--- a/crates/desktop/artcraft/src/services/storyteller/windows/open_storyteller_billing_window.rs
++++ b/crates/desktop/artcraft/src/services/storyteller/windows/open_storyteller_billing_window.rs
+@@ -262,6 +262,19 @@ async fn get_customer_portal_update_payment_method_url(
+   Ok(Url::parse(&result.stripe_portal_url)?)
+ }
+ 
++// Surgery for Files: desktop pop-up windows (sign-in, billing) are phase 2
++// on Android. Say so plainly instead of failing to compile.
++#[cfg(mobile)]
++#[allow(unused_variables)]
++async fn do_open_window(
++  app: &AppHandle,
++  app_data_root: &AppDataRoot,
++  url: Url,
++) -> AnyhowResult<()> {
++  Err(anyhow!("This window is not available on Android yet."))
++}
++
++#[cfg(desktop)]
+ async fn do_open_window(
+   app: &AppHandle,
+   app_data_root: &AppDataRoot,
+diff --git a/crates/desktop/artcraft/src/services/worldlabs/windows/worldlabs_login_window/worldlabs_login_window_open.rs b/crates/desktop/artcraft/src/services/worldlabs/windows/worldlabs_login_window/worldlabs_login_window_open.rs
+index 6fb5a3e..4d73046 100644
+--- a/crates/desktop/artcraft/src/services/worldlabs/windows/worldlabs_login_window/worldlabs_login_window_open.rs
++++ b/crates/desktop/artcraft/src/services/worldlabs/windows/worldlabs_login_window/worldlabs_login_window_open.rs
+@@ -27,6 +27,20 @@ pub (super) static WORLDLABS_LOGIN_URL: Lazy<Url> = Lazy::new(|| {
+   Url::parse("https://marble.worldlabs.ai/").expect("URL should parse")
+ });
+ 
++// Surgery for Files: desktop pop-up windows (sign-in, billing) are phase 2
++// on Android. Say so plainly instead of failing to compile.
++#[cfg(mobile)]
++#[allow(unused_variables)]
++pub async fn worldlabs_login_window_open(
++  app: &AppHandle,
++  app_data_root: &AppDataRoot,
++  worldlabs_bearer_bridge: &WorldlabsBearerBridge,
++  worldlabs_creds_manager: &WorldlabsCredentialManager,
++) -> AnyhowResult<()> {
++  Err(anyhow!("This window is not available on Android yet."))
++}
++
++#[cfg(desktop)]
+ pub async fn worldlabs_login_window_open(
+   app: &AppHandle,
+   app_data_root: &AppDataRoot,
