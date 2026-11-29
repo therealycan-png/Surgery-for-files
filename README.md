@@ -23,7 +23,8 @@ to the UI yet. They arrive in M1. The screen says so; it never pretends.
 |-------------------------------|-------------------------------------------------|
 | `doc_core` engine (MuPDF)     | merge, split, reorder, delete, with checks      |
 | Safe save + crash journal     | done, tested                                    |
-| ArtCraft on Android           | builds (4 patches)                              |
+| Phase-1 app (`surgery/app`)   | slim APK, engine + offline UI                   |
+| ArtCraft on Android           | compiles (4 patches), checked in CI for phase 2 |
 | Upstream sync                 | script + quarterly workflow                     |
 | Signed APK + draft releases   | workflow ready, needs your signing key          |
 
@@ -31,9 +32,10 @@ to the UI yet. They arrive in M1. The screen says so; it never pretends.
 
 ```
 upstream/            ArtCraft, pinned to a release tag (never edited)
+surgery/app/         the phase-1 Android app (React UI + src-tauri)
 surgery/crates/      doc_core engine and the Tauri plugin
-surgery/frontend/    React UI for the Document Surgery workspace
-surgery/android/     Android project and app identity
+surgery/frontend/    shared Document Surgery React workspace
+surgery/artcraft-android/  phase 2: ArtCraft's Android project and identity
 surgery/patches/     the only changes made to ArtCraft files
 surgery/scripts/     assemble, sync, Android toolchain env
 ```
@@ -41,9 +43,15 @@ surgery/scripts/     assemble, sync, Android toolchain env
 ## Build locally
 
 ```bash
+(cd surgery && cargo test -p doc_core)  # engine tests, Linux, about a minute
+
+# The Android app (needs the Android SDK/NDK, see surgery/scripts/android-env.sh)
+source surgery/scripts/android-env.sh
+(cd surgery/app && npm ci && npm run tauri -- android build --apk --target aarch64)
+
+# Phase 2: ArtCraft with our patches
 git submodule update --init
 surgery/scripts/assemble.sh             # build/artcraft = upstream + patches + ours
-(cd surgery && cargo test -p doc_core)  # engine tests, Linux, about a minute
 ```
 
 The full APK build is in `.github/workflows/android.yml`.

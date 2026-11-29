@@ -78,7 +78,7 @@ cp -R "$ROOT/surgery/frontend/." "$WORK/frontend/surgery/"
 # analytics, session-recording and remote-font hosts, built fresh on every
 # assemble so it follows upstream changes.
 python3 - "$WORK/crates/desktop/artcraft/tauri.conf.json" \
-  "$ROOT/surgery/android/tauri.android.conf.json" \
+  "$ROOT/surgery/artcraft-android/tauri.android.conf.json" \
   "$WORK/crates/desktop/artcraft/tauri.android.conf.json" <<'PY'
 import json, sys
 upstream, ours, out = sys.argv[1:4]
@@ -92,12 +92,12 @@ json.dump(conf, open(out, "w"), indent=2)
 PY
 log "android config written (CSP without tracker hosts)"
 # Gradle calls `npm run tauri` in the Tauri crate, so the CLI is pinned there.
-cp "$ROOT/surgery/android/package.json" "$ROOT/surgery/android/package-lock.json" \
+cp "$ROOT/surgery/artcraft-android/package.json" "$ROOT/surgery/artcraft-android/package-lock.json" \
   "$WORK/crates/desktop/artcraft/"
 # The generated Android project (from `tauri android init`) lives with our code.
-if [[ -d "$ROOT/surgery/android/gen" ]]; then
+if [[ -d "$ROOT/surgery/artcraft-android/gen" ]]; then
   mkdir -p "$WORK/crates/desktop/artcraft/gen"
-  cp -R "$ROOT/surgery/android/gen" "$WORK/crates/desktop/artcraft/gen/android"
+  cp -R "$ROOT/surgery/artcraft-android/gen" "$WORK/crates/desktop/artcraft/gen/android"
 fi
 rm -rf "$WORK/surgery/crates"/*/target
 

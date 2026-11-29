@@ -9,26 +9,26 @@ export function DocsWorkspace() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    engineInfo().then(setInfo).catch((e) => setError(String(e)));
+    engineInfo().then(setInfo).catch((e: unknown) => setError(String(e)));
   }, []);
 
   return (
     <main
       aria-labelledby="docs-title"
-      className="flex h-full w-full flex-col items-center justify-center gap-4 p-6 text-center"
+      className="docs"
     >
-      <h1 id="docs-title" className="text-2xl font-semibold">
+      <h1 id="docs-title">
         Document Surgery
       </h1>
       {error && (
-        <p role="alert" className="max-w-md">
+        <p role="alert">
           The document engine did not start: {error}
         </p>
       )}
       {!error && !info && <p aria-live="polite">Starting the document engine…</p>}
       {info && (
-        <section aria-live="polite" className="max-w-md space-y-2">
-          <p>
+        <section aria-live="polite">
+          <p className="ready">
             Engine ready: {info.engine} ({info.features.join(", ")}).
           </p>
           <p>

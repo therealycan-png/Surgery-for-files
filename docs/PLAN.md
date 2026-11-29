@@ -10,7 +10,7 @@ during the planning interview and the optimizations added afterwards.
 |---|---|
 | Upstream | `storytold/artcraft`. Sync to release tags only (`artcraft-v*`). Pinned at `artcraft-v0.41.1`. |
 | Runtime | Native Android APK, built from ArtCraft's Tauri 2 + React app. arm64-v8a only. Built in GitHub Actions, never on the tablet. |
-| Phase 1 | Document surgery inside the ArtCraft shell. ArtCraft's AI screens are compiled out on Android until phase 2. |
+| Phase 1 | A slim app (`surgery/app`): the document engine and its UI only. ArtCraft's AI code is not compiled into the APK until phase 2; CI keeps the full ArtCraft Android build compiling so phase 2 is a switch. |
 | PDF engine | MuPDF through the `mupdf` Rust crate. This makes the whole project AGPL-3.0. The repo is public, which satisfies the AGPL. |
 | DOCX / PPTX editing | Rust inside the APK. Edits the OOXML parts directly. Untouched parts are copied byte for byte. No Python in the APK. |
 | Page rendering and Office to PDF | LibreOffice in an optional Termux helper, kept warm while you work and stopped after idle time. |
@@ -55,8 +55,15 @@ during the planning interview and the optimizations added afterwards.
    thermal pressure. Long jobs run in a foreground service.
 6. **Fast, safe Office saves.** Untouched ZIP entries are raw-copied without
    recompression, so saves are fast and the check is a hash comparison.
-7. **Smaller phase 1 APK.** A compile-time feature keeps ArtCraft's AI screens
-   and their dependencies out of the Android build.
+7. **Slim phase 1 APK.** Measured: MuPDF is at most 23 MB of the 89 MB native
+   library that the full ArtCraft build produced. The other ~66 MB is AI
+   code phase 1 never runs (an AV1 video encoder, a second TLS stack for
+   browser emulation, the provider clients). Phase 1 therefore ships
+   `surgery/app`, a small Tauri app with only `doc_core`, the plugin and an
+   offline React UI. Its CSP allows only its own bundled files. Release
+   profile: size-optimised, with the document engine and MuPDF kept at full
+   speed. The full ArtCraft build still runs in CI (type-check for Android)
+   so phase 2 is one switch, not a port.
 8. **Fast CI.** arm64 only for release. Rust, Gradle and C caches. Host tests of
    `doc_core` run first, so a broken change fails in minutes, not after a full
    Android build.
@@ -86,10 +93,11 @@ during the planning interview and the optimizations added afterwards.
 ```
 upstream/                         ArtCraft, git submodule, pinned to a release tag
 surgery/
+  app/                            the phase-1 Android app (React UI + src-tauri/)
   crates/doc_core/                pure Rust engine: MuPDF, OOXML, safe save, journal
   crates/tauri-plugin-doc-surgery Tauri commands + Android (Kotlin) pieces
-  frontend/doc-surgery/           React UI (copied to frontend/surgery/ in the work tree)
-  android/                        Android project (gen/) and app identity
+  frontend/doc-surgery/           shared React workspace (used by app/ and by ArtCraft)
+  artcraft-android/               phase 2: ArtCraft's Android project and identity
   termux-helper/                  installer and warm LibreOffice service
   patches/                        the small set of changes to upstream files
   scripts/                        assemble.sh, sync-upstream.sh
@@ -97,9 +105,9 @@ surgery/
 docs/                             this plan and setup guides
 ```
 
-`surgery/scripts/assemble.sh` builds a work tree at `build/artcraft` from the
-pinned upstream tag, applies the patches and links the overlay in. All builds
-run from that work tree. The submodule itself stays clean.
+`surgery/app` builds on its own. `surgery/scripts/assemble.sh` builds the
+phase-2 work tree at `build/artcraft` from the pinned upstream tag, applies the
+patches and copies our code in. The submodule itself stays clean.
 
 ## Milestones
 

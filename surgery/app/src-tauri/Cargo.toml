@@ -1,0 +1,19 @@
+[package]
+name = "surgery-app"
+version = "0.1.0"
+description = "Surgery for Files: the slim phase-1 Android app (document surgery, offline)"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "surgery_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2.11", features = [] }
+tauri-plugin-doc-surgery = { path = "../../crates/tauri-plugin-doc-surgery" }
+log = "0.4"

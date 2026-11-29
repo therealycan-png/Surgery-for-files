@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "default",
+  "description": "Only the document-surgery commands. No network, shell or general file access.",
+  "windows": ["main"],
+  "permissions": ["core:default", "doc-surgery:default"]
+}

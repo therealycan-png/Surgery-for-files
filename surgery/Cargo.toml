@@ -1,11 +1,25 @@
-# Host-side workspace for our own crates, used for fast tests without ArtCraft.
-# The crates are self-contained (no workspace inheritance) because
-# surgery/scripts/assemble.sh also copies them into ArtCraft's workspace.
+# Workspace for our own Rust code: the engine, the Tauri plugin and the
+# phase-1 app. The engine and plugin carry no workspace inheritance because
+# surgery/scripts/assemble.sh also copies them into ArtCraft's workspace for
+# the phase-2 build.
 [workspace]
 resolver = "2"
-members = ["crates/doc_core"]
+members = ["crates/doc_core", "crates/tauri-plugin-doc-surgery", "app/src-tauri"]
+default-members = ["crates/doc_core"]
 
 [profile.release]
-lto = "thin"
+# Small by default; the hot document engine stays at full speed below.
+opt-level = "s"
+lto = "fat"
 codegen-units = 1
 strip = "symbols"
+# Keep unwinding: a panic inside one job is caught and reported instead of
+# killing the app (the journal would recover the session either way).
+panic = "unwind"
+
+[profile.release.package.doc_core]
+opt-level = 3
+[profile.release.package.mupdf]
+opt-level = 3
+[profile.release.package.mupdf-sys]
+opt-level = 3
