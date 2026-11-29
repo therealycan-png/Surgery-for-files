@@ -1,16 +1,21 @@
 ## Default Permission
 
-Every Surgery for Files command. All of them only read the files they are given and write new files; none can overwrite an input.
+Every Surgery for Files command. They read the files the user picks, work on private copies, and write only to new files the user creates.
 
 #### This default permission set includes the following:
 
 - `allow-engine-info`
-- `allow-pdf-page-count`
-- `allow-pdf-merge`
-- `allow-pdf-select`
-- `allow-pdf-reorder`
-- `allow-pdf-delete`
-- `allow-pdf-split`
+- `allow-list-documents`
+- `allow-open-documents`
+- `allow-render-page`
+- `allow-apply-edit`
+- `allow-split-document`
+- `allow-undo`
+- `allow-redo`
+- `allow-close-document`
+- `allow-suggested-name`
+- `allow-export-document`
+- `allow-export-text`
 
 ## Permission Table
 
@@ -20,6 +25,58 @@ Every Surgery for Files command. All of them only read the files they are given 
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`doc-surgery:allow-apply-edit`
+
+</td>
+<td>
+
+Enables the apply_edit command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-apply-edit`
+
+</td>
+<td>
+
+Denies the apply_edit command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-close-document`
+
+</td>
+<td>
+
+Enables the close_document command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-close-document`
+
+</td>
+<td>
+
+Denies the close_document command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -50,25 +107,12 @@ Denies the engine_info command without any pre-configured scope.
 <tr>
 <td>
 
-`doc-surgery:allow-pdf-delete`
+`doc-surgery:allow-export-document`
 
 </td>
 <td>
 
-Enables the pdf_delete command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`doc-surgery:deny-pdf-delete`
-
-</td>
-<td>
-
-Denies the pdf_delete command without any pre-configured scope.
+Enables the export_document command without any pre-configured scope.
 
 </td>
 </tr>
@@ -76,25 +120,12 @@ Denies the pdf_delete command without any pre-configured scope.
 <tr>
 <td>
 
-`doc-surgery:allow-pdf-merge`
+`doc-surgery:deny-export-document`
 
 </td>
 <td>
 
-Enables the pdf_merge command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`doc-surgery:deny-pdf-merge`
-
-</td>
-<td>
-
-Denies the pdf_merge command without any pre-configured scope.
+Denies the export_document command without any pre-configured scope.
 
 </td>
 </tr>
@@ -102,25 +133,12 @@ Denies the pdf_merge command without any pre-configured scope.
 <tr>
 <td>
 
-`doc-surgery:allow-pdf-page-count`
+`doc-surgery:allow-export-text`
 
 </td>
 <td>
 
-Enables the pdf_page_count command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`doc-surgery:deny-pdf-page-count`
-
-</td>
-<td>
-
-Denies the pdf_page_count command without any pre-configured scope.
+Enables the export_text command without any pre-configured scope.
 
 </td>
 </tr>
@@ -128,25 +146,12 @@ Denies the pdf_page_count command without any pre-configured scope.
 <tr>
 <td>
 
-`doc-surgery:allow-pdf-reorder`
+`doc-surgery:deny-export-text`
 
 </td>
 <td>
 
-Enables the pdf_reorder command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`doc-surgery:deny-pdf-reorder`
-
-</td>
-<td>
-
-Denies the pdf_reorder command without any pre-configured scope.
+Denies the export_text command without any pre-configured scope.
 
 </td>
 </tr>
@@ -154,25 +159,12 @@ Denies the pdf_reorder command without any pre-configured scope.
 <tr>
 <td>
 
-`doc-surgery:allow-pdf-select`
+`doc-surgery:allow-list-documents`
 
 </td>
 <td>
 
-Enables the pdf_select command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`doc-surgery:deny-pdf-select`
-
-</td>
-<td>
-
-Denies the pdf_select command without any pre-configured scope.
+Enables the list_documents command without any pre-configured scope.
 
 </td>
 </tr>
@@ -180,12 +172,12 @@ Denies the pdf_select command without any pre-configured scope.
 <tr>
 <td>
 
-`doc-surgery:allow-pdf-split`
+`doc-surgery:deny-list-documents`
 
 </td>
 <td>
 
-Enables the pdf_split command without any pre-configured scope.
+Denies the list_documents command without any pre-configured scope.
 
 </td>
 </tr>
@@ -193,12 +185,155 @@ Enables the pdf_split command without any pre-configured scope.
 <tr>
 <td>
 
-`doc-surgery:deny-pdf-split`
+`doc-surgery:allow-open-documents`
 
 </td>
 <td>
 
-Denies the pdf_split command without any pre-configured scope.
+Enables the open_documents command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-open-documents`
+
+</td>
+<td>
+
+Denies the open_documents command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-redo`
+
+</td>
+<td>
+
+Enables the redo command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-redo`
+
+</td>
+<td>
+
+Denies the redo command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-render-page`
+
+</td>
+<td>
+
+Enables the render_page command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-render-page`
+
+</td>
+<td>
+
+Denies the render_page command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-split-document`
+
+</td>
+<td>
+
+Enables the split_document command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-split-document`
+
+</td>
+<td>
+
+Denies the split_document command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-suggested-name`
+
+</td>
+<td>
+
+Enables the suggested_name command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-suggested-name`
+
+</td>
+<td>
+
+Denies the suggested_name command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-undo`
+
+</td>
+<td>
+
+Enables the undo command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-undo`
+
+</td>
+<td>
+
+Denies the undo command without any pre-configured scope.
 
 </td>
 </tr>

@@ -1,0 +1,134 @@
+// Small shared UI pieces: icons, buttons, a dialog and status messages.
+// Every control has a visible or spoken label and a 48px touch target.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+
+const PATHS: Record<string, string> = {
+  open: "M4 6h6l2 2h8v10H4z M12 11v5 M9.5 13.5 12 11l2.5 2.5",
+  save: "M5 4h11l3 3v13H5z M8 4v5h7V4 M8 20v-6h8v6",
+  undo: "M9 7 4 12l5 5 M4 12h10a5 5 0 0 1 0 10h-2",
+  redo: "M15 7l5 5-5 5 M20 12H10a5 5 0 0 0 0 10h2",
+  rotl: "M7 4v5h5 M7 9a7 7 0 1 1 1 7",
+  rotr: "M17 4v5h-5 M17 9a7 7 0 1 0-1 7",
+  trash: "M5 7h14 M10 7V4h4v3 M7 7l1 13h8l1-13",
+  pages: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z",
+  pen: "M4 20l4-1 11-11-3-3L5 16z M14 7l3 3",
+  highlight: "M4 21h16 M7 16l9-9 3.5 3.5-9 9H7z M14 9l3.5 3.5",
+  move: "M12 3v18 M3 12h18 M9 6l3-3 3 3 M9 18l3 3 3-3 M6 9l-3 3 3 3 M18 9l3 3-3 3",
+  finger: "M10 12V5.5a1.5 1.5 0 0 1 3 0V11 M13 10.5a1.5 1.5 0 0 1 3 0V12 M16 11.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a5 5 0 0 1-4.2-2.3L5.2 15a1.5 1.5 0 0 1 2.4-1.8L10 16",
+  note: "M5 4h14v12l-4 4H5z M15 20v-4h4",
+  redact: "M4 8h16v8H4z",
+  hand: "M8 13V6a1.5 1.5 0 0 1 3 0v5 M11 11V4a1.5 1.5 0 0 1 3 0v7 M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-3-4a1.5 1.5 0 0 1 2.3-2L8 14",
+  close: "M6 6l12 12 M18 6 6 18",
+  left: "M15 5l-7 7 7 7",
+  right: "M9 5l7 7-7 7",
+  more: "M5 12h.01 M12 12h.01 M19 12h.01",
+  check: "M5 12l5 5 9-10",
+  text: "M5 6h14 M12 6v13 M8 19h8",
+  shrink: "M4 9h5V4 M20 15h-5v5 M9 9 4 4 M15 15l5 5",
+  scan: "M4 8V4h4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4 M8 12h8",
+  split: "M12 3v18 M5 8l-3 4 3 4 M19 8l3 4-3 4",
+  plus: "M12 5v14 M5 12h14",
+  grip: "M9 6h.01 M15 6h.01 M9 12h.01 M15 12h.01 M9 18h.01 M15 18h.01",
+  zoomin: "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12z M20 20l-5.5-5.5 M10 7v6 M7 10h6",
+  zoomout: "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12z M20 20l-5.5-5.5 M7 10h6",
+  keep: "M6 4h12v16H6z M9 12l2 2 4-4",
+};
+
+export function Icon({ name }: { name: keyof typeof PATHS | string }) {
+  return (
+    <svg className="ds-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d={PATHS[name] ?? ""} />
+    </svg>
+  );
+}
+
+export function Button(props: {
+  icon?: string;
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  pressed?: boolean;
+  tone?: "default" | "primary" | "danger";
+  showLabel?: boolean;
+  title?: string;
+}) {
+  const { icon, label, onClick, disabled, pressed, tone = "default", showLabel = true } = props;
+  return (
+    <button
+      type="button"
+      className={`ds-btn ds-${tone}${pressed ? " ds-pressed" : ""}${showLabel ? "" : " ds-icon-only"}`}
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={pressed === undefined ? undefined : pressed}
+      aria-label={showLabel ? undefined : label}
+      title={props.title ?? (showLabel ? undefined : label)}
+    >
+      {icon && <Icon name={icon} />}
+      {showLabel && <span>{label}</span>}
+    </button>
+  );
+}
+
+/** A modal dialog. Focus moves into it and Escape closes it. */
+export function Dialog(props: {
+  title: string;
+  children: ReactNode;
+  onClose: () => void;
+  actions: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    const first = ref.current?.querySelector<HTMLElement>("textarea, input, button");
+    first?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && props.onClose();
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      prev?.focus();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div className="ds-scrim" onClick={props.onClose}>
+      <div
+        ref={ref}
+        className="ds-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ds-dialog-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 id="ds-dialog-title">{props.title}</h2>
+        <div className="ds-dialog-body">{props.children}</div>
+        <div className="ds-dialog-actions">{props.actions}</div>
+      </div>
+    </div>
+  );
+}
+
+export interface Toast {
+  id: number;
+  text: string;
+  tone: "info" | "error";
+}
+
+/** Status messages, announced to screen readers. */
+export function useToasts() {
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const push = useCallback((text: string, tone: Toast["tone"] = "info") => {
+    const id = Date.now() + Math.random();
+    setToasts((t) => [...t.slice(-2), { id, text, tone }]);
+    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === "error" ? 9000 : 5000);
+  }, []);
+  const view = (
+    <div className="ds-toasts" aria-live="polite">
+      {toasts.map((t) => (
+        <div key={t.id} className={`ds-toast ds-toast-${t.tone}`} role={t.tone === "error" ? "alert" : "status"}>
+          {t.text}
+        </div>
+      ))}
+    </div>
+  );
+  return { push, view };
+}

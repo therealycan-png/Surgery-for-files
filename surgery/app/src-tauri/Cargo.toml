@@ -17,3 +17,5 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2.11", features = [] }
 tauri-plugin-doc-surgery = { path = "../../crates/tauri-plugin-doc-surgery" }
 log = "0.4"
+tauri-plugin-fs = "2"
+tauri-plugin-dialog = "2"

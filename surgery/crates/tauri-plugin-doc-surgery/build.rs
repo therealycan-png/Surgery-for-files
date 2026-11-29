@@ -1,15 +1,20 @@
-// Generates the permission set for every command, so the app's capability
-// file can allow them by name ("doc-surgery:default").
+// Generates a permission per command, so the app's capability file can allow
+// them by name ("doc-surgery:default"), and wires in the Android (Kotlin) part.
 const COMMANDS: &[&str] = &[
     "engine_info",
-    "pdf_page_count",
-    "pdf_merge",
-    "pdf_select",
-    "pdf_reorder",
-    "pdf_delete",
-    "pdf_split",
+    "list_documents",
+    "open_documents",
+    "render_page",
+    "apply_edit",
+    "split_document",
+    "undo",
+    "redo",
+    "close_document",
+    "suggested_name",
+    "export_document",
+    "export_text",
 ];
 
 fn main() {
-    tauri_plugin::Builder::new(COMMANDS).build();
+    tauri_plugin::Builder::new(COMMANDS).android_path("android").build();
 }

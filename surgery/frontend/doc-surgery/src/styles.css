@@ -1,0 +1,163 @@
+/* Document Surgery styles. Everything is scoped under .docs-root so the
+   workspace can also live inside ArtCraft without touching its styles.
+   Colours and sizes are tokens; dark mode follows the system. */
+.docs-root {
+  --ds-bg: #f3f5f6;
+  --ds-surface: #ffffff;
+  --ds-surface-2: #e8ecee;
+  --ds-fg: #14202a;
+  --ds-muted: #4b5a66;
+  --ds-line: #c9d1d6;
+  --ds-accent: #0f6b75;
+  --ds-accent-fg: #ffffff;
+  --ds-danger: #a3262a;
+  --ds-danger-fg: #ffffff;
+  --ds-focus: #1a73e8;
+  --ds-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  --ds-tap: 48px;
+  --ds-radius: 12px;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--ds-bg);
+  color: var(--ds-fg);
+  font: 16px/1.45 system-ui, -apple-system, "Roboto", sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+@media (prefers-color-scheme: dark) {
+  .docs-root {
+    --ds-bg: #0e1417;
+    --ds-surface: #182227;
+    --ds-surface-2: #22303630;
+    --ds-fg: #e7eef1;
+    --ds-muted: #a5b5be;
+    --ds-line: #33444c;
+    --ds-accent: #4cc1cb;
+    --ds-accent-fg: #062a2e;
+    --ds-danger: #ff8a8d;
+    --ds-danger-fg: #2b0506;
+    --ds-focus: #8ab4f8;
+    --ds-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+  }
+}
+
+.docs-root *, .docs-root *::before, .docs-root *::after { box-sizing: border-box; }
+.docs-root :focus-visible { outline: 3px solid var(--ds-focus); outline-offset: 2px; }
+.docs-root h1, .docs-root h2 { margin: 0; line-height: 1.2; }
+.docs-root p { margin: 0; }
+
+.ds-icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* Buttons */
+.ds-btn {
+  min-height: var(--ds-tap);
+  min-width: var(--ds-tap);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--ds-line);
+  border-radius: var(--ds-radius);
+  background: var(--ds-surface);
+  color: var(--ds-fg);
+  font: inherit; font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ds-btn.ds-icon-only { padding: 0; }
+.ds-btn:disabled { opacity: 0.45; cursor: default; }
+.ds-btn.ds-primary { background: var(--ds-accent); color: var(--ds-accent-fg); border-color: transparent; }
+.ds-btn.ds-danger { color: var(--ds-danger); }
+.ds-dialog-actions .ds-btn.ds-danger { background: var(--ds-danger); color: var(--ds-danger-fg); border-color: transparent; }
+.ds-btn.ds-pressed { background: var(--ds-accent); color: var(--ds-accent-fg); border-color: transparent; }
+
+/* Header and tabs */
+.ds-header {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px;
+  padding-top: max(8px, env(safe-area-inset-top));
+  background: var(--ds-surface);
+  border-bottom: 1px solid var(--ds-line);
+}
+.ds-tabs { flex: 1; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.ds-tab { display: flex; align-items: center; border-radius: var(--ds-radius); background: var(--ds-surface-2); max-width: 280px; flex: none; }
+.ds-tab-on { background: var(--ds-accent); color: var(--ds-accent-fg); }
+.ds-tab-name { min-height: var(--ds-tap); padding: 0 6px 0 14px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.ds-tab-close { min-width: 40px; min-height: var(--ds-tap); border: 0; background: none; color: inherit; font-size: 22px; cursor: pointer; }
+.ds-menu-wrap { position: relative; }
+.ds-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 320px; padding: 6px; background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius); box-shadow: var(--ds-shadow); }
+.ds-menuitem { width: 100%; min-height: var(--ds-tap); display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--ds-fg); font: inherit; text-align: left; cursor: pointer; }
+.ds-menuitem:hover { background: var(--ds-surface-2); }
+
+.ds-main { flex: 1; min-height: 0; position: relative; }
+
+/* Home */
+.ds-home { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; }
+.ds-home h1 { font-size: 2rem; }
+.ds-home p { max-width: 36rem; color: var(--ds-muted); }
+.ds-home .ds-btn { min-height: 56px; padding: 0 28px; font-size: 1.1rem; }
+.ds-small { font-size: 0.9rem; }
+
+/* Page grid */
+.ds-grid-wrap { height: 100%; display: flex; flex-direction: column; }
+.ds-selbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--ds-surface); border-bottom: 1px solid var(--ds-line); }
+.ds-selcount { margin-right: auto; color: var(--ds-muted); font-weight: 600; }
+.ds-grid { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 18px; align-content: start; }
+.ds-thumb { position: relative; }
+.ds-thumb-page { display: block; width: 100%; padding: 0; border: 2px solid var(--ds-line); border-radius: 8px; overflow: hidden; background: #fff; cursor: pointer; }
+.ds-thumb-page img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.ds-thumb-wait { display: block; width: 100%; height: 100%; background: linear-gradient(90deg, #eef1f2, #f8fafa, #eef1f2); }
+.ds-thumb-on .ds-thumb-page { border-color: var(--ds-accent); box-shadow: 0 0 0 3px var(--ds-accent); }
+.ds-thumb-check { position: absolute; top: -10px; right: -10px; width: var(--ds-tap); height: var(--ds-tap); border-radius: 50%; border: 2px solid var(--ds-line); background: var(--ds-surface); color: var(--ds-accent-fg); font-size: 22px; font-weight: 700; cursor: pointer; }
+.ds-thumb-on .ds-thumb-check { background: var(--ds-accent); border-color: var(--ds-accent); }
+.ds-thumb-num { display: block; text-align: center; margin-top: 6px; color: var(--ds-muted); font-weight: 600; }
+
+/* Page view */
+.ds-pageview { height: 100%; display: flex; flex-direction: column; }
+.ds-pagebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--ds-surface); border-bottom: 1px solid var(--ds-line); }
+.ds-pagenum { font-weight: 600; min-width: 7.5em; text-align: center; }
+.ds-spacer { flex: 1; }
+.ds-pending { color: var(--ds-muted); font-weight: 600; }
+.ds-scroller { flex: 1; overflow: auto; padding: 16px; touch-action: none; }
+.ds-page { position: relative; margin: 0 auto; background: #fff; box-shadow: var(--ds-shadow); }
+.ds-page img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ds-page-wait { position: absolute; inset: 0; display: grid; place-items: center; color: #4b5a66; }
+.ds-overlay { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.ds-overlay.ds-tool-pen, .ds-overlay.ds-tool-highlight, .ds-overlay.ds-tool-redact { cursor: crosshair; }
+.ds-overlay.ds-tool-note { cursor: copy; }
+.ds-overlay.ds-tool-hand { cursor: grab; }
+.ds-redact-box { fill: #000; stroke: #d32f2f; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.ds-note-box { fill: #ffd54f; stroke: #8d6e00; stroke-width: 1; }
+.ds-note-text { font-size: 13px; fill: #4a3800; }
+
+/* Floating toolbar */
+.ds-toolbar { position: fixed; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px; background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: 16px; box-shadow: var(--ds-shadow); max-height: calc(100vh - 16px); overflow-y: auto; }
+.ds-grip { width: var(--ds-tap); height: 28px; display: grid; place-items: center; color: var(--ds-muted); cursor: grab; touch-action: none; }
+.ds-tool-sep { width: 32px; height: 1px; background: var(--ds-line); margin: 2px 0; }
+.ds-swatch, .ds-width { width: var(--ds-tap); height: var(--ds-tap); display: grid; place-items: center; border: 2px solid transparent; border-radius: 50%; background: none; cursor: pointer; }
+.ds-swatch span { width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.25); }
+.ds-width { border-radius: 10px; }
+.ds-width span { width: 26px; border-radius: 4px; background: var(--ds-fg); }
+.ds-swatch.ds-pressed, .ds-width.ds-pressed { border-color: var(--ds-accent); }
+
+/* Dialog, status */
+.ds-scrim { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.45); }
+.ds-dialog { width: min(520px, 100%); padding: 22px; border-radius: 16px; background: var(--ds-surface); color: var(--ds-fg); box-shadow: var(--ds-shadow); display: flex; flex-direction: column; gap: 14px; }
+.ds-dialog h2 { font-size: 1.25rem; }
+.ds-dialog-body { display: flex; flex-direction: column; gap: 10px; color: var(--ds-muted); }
+.ds-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.ds-field { display: flex; flex-direction: column; gap: 6px; color: var(--ds-fg); font-weight: 600; }
+.ds-field textarea { font: inherit; font-weight: 400; padding: 10px; border-radius: 10px; border: 1px solid var(--ds-line); background: var(--ds-bg); color: var(--ds-fg); user-select: text; resize: vertical; }
+.ds-busy { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 999px; background: var(--ds-fg); color: var(--ds-bg); font-weight: 600; box-shadow: var(--ds-shadow); }
+.ds-spinner { width: 18px; height: 18px; border-radius: 50%; border: 3px solid currentColor; border-right-color: transparent; animation: ds-spin 0.8s linear infinite; }
+@keyframes ds-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ds-spinner { animation: none; } }
+.ds-toasts { position: fixed; right: 16px; bottom: 16px; z-index: 45; display: flex; flex-direction: column; gap: 8px; max-width: min(460px, calc(100vw - 32px)); }
+.ds-toast { padding: 12px 16px; border-radius: 12px; background: var(--ds-surface); border: 1px solid var(--ds-line); box-shadow: var(--ds-shadow); }
+.ds-toast-error { border-color: var(--ds-danger); color: var(--ds-danger); }
+
+@media (max-width: 700px) {
+  .ds-header { flex-wrap: wrap; }
+  .ds-tabs { order: 10; flex-basis: 100%; }
+}

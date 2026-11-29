@@ -185,6 +185,11 @@ impl Workspace {
         Ok(self.root.join(&d.id).join(&d.versions[d.current]))
     }
 
+    /// Where edits write their checked results before they are kept.
+    pub fn staging_dir(&self) -> PathBuf {
+        self.root.join("staging")
+    }
+
     pub fn name(&self, id: &str) -> Result<String> {
         Ok(self.record(id)?.name.clone())
     }
@@ -213,7 +218,7 @@ impl Workspace {
         Ok(Job {
             id: id.to_owned(),
             input,
-            staging: self.root.join("staging"),
+            staging: self.staging_dir(),
             others,
             tessdata: self.tessdata.clone(),
         })

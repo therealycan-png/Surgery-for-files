@@ -295,6 +295,30 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Enables the apply_edit command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-apply-edit",
+          "markdownDescription": "Enables the apply_edit command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the apply_edit command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-apply-edit",
+          "markdownDescription": "Denies the apply_edit command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the close_document command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-close-document",
+          "markdownDescription": "Enables the close_document command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the close_document command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-close-document",
+          "markdownDescription": "Denies the close_document command without any pre-configured scope."
+        },
+        {
           "description": "Enables the engine_info command without any pre-configured scope.",
           "type": "string",
           "const": "allow-engine-info",
@@ -307,82 +331,118 @@
           "markdownDescription": "Denies the engine_info command without any pre-configured scope."
         },
         {
-          "description": "Enables the pdf_delete command without any pre-configured scope.",
+          "description": "Enables the export_document command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-pdf-delete",
-          "markdownDescription": "Enables the pdf_delete command without any pre-configured scope."
+          "const": "allow-export-document",
+          "markdownDescription": "Enables the export_document command without any pre-configured scope."
         },
         {
-          "description": "Denies the pdf_delete command without any pre-configured scope.",
+          "description": "Denies the export_document command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-pdf-delete",
-          "markdownDescription": "Denies the pdf_delete command without any pre-configured scope."
+          "const": "deny-export-document",
+          "markdownDescription": "Denies the export_document command without any pre-configured scope."
         },
         {
-          "description": "Enables the pdf_merge command without any pre-configured scope.",
+          "description": "Enables the export_text command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-pdf-merge",
-          "markdownDescription": "Enables the pdf_merge command without any pre-configured scope."
+          "const": "allow-export-text",
+          "markdownDescription": "Enables the export_text command without any pre-configured scope."
         },
         {
-          "description": "Denies the pdf_merge command without any pre-configured scope.",
+          "description": "Denies the export_text command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-pdf-merge",
-          "markdownDescription": "Denies the pdf_merge command without any pre-configured scope."
+          "const": "deny-export-text",
+          "markdownDescription": "Denies the export_text command without any pre-configured scope."
         },
         {
-          "description": "Enables the pdf_page_count command without any pre-configured scope.",
+          "description": "Enables the list_documents command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-pdf-page-count",
-          "markdownDescription": "Enables the pdf_page_count command without any pre-configured scope."
+          "const": "allow-list-documents",
+          "markdownDescription": "Enables the list_documents command without any pre-configured scope."
         },
         {
-          "description": "Denies the pdf_page_count command without any pre-configured scope.",
+          "description": "Denies the list_documents command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-pdf-page-count",
-          "markdownDescription": "Denies the pdf_page_count command without any pre-configured scope."
+          "const": "deny-list-documents",
+          "markdownDescription": "Denies the list_documents command without any pre-configured scope."
         },
         {
-          "description": "Enables the pdf_reorder command without any pre-configured scope.",
+          "description": "Enables the open_documents command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-pdf-reorder",
-          "markdownDescription": "Enables the pdf_reorder command without any pre-configured scope."
+          "const": "allow-open-documents",
+          "markdownDescription": "Enables the open_documents command without any pre-configured scope."
         },
         {
-          "description": "Denies the pdf_reorder command without any pre-configured scope.",
+          "description": "Denies the open_documents command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-pdf-reorder",
-          "markdownDescription": "Denies the pdf_reorder command without any pre-configured scope."
+          "const": "deny-open-documents",
+          "markdownDescription": "Denies the open_documents command without any pre-configured scope."
         },
         {
-          "description": "Enables the pdf_select command without any pre-configured scope.",
+          "description": "Enables the redo command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-pdf-select",
-          "markdownDescription": "Enables the pdf_select command without any pre-configured scope."
+          "const": "allow-redo",
+          "markdownDescription": "Enables the redo command without any pre-configured scope."
         },
         {
-          "description": "Denies the pdf_select command without any pre-configured scope.",
+          "description": "Denies the redo command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-pdf-select",
-          "markdownDescription": "Denies the pdf_select command without any pre-configured scope."
+          "const": "deny-redo",
+          "markdownDescription": "Denies the redo command without any pre-configured scope."
         },
         {
-          "description": "Enables the pdf_split command without any pre-configured scope.",
+          "description": "Enables the render_page command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-pdf-split",
-          "markdownDescription": "Enables the pdf_split command without any pre-configured scope."
+          "const": "allow-render-page",
+          "markdownDescription": "Enables the render_page command without any pre-configured scope."
         },
         {
-          "description": "Denies the pdf_split command without any pre-configured scope.",
+          "description": "Denies the render_page command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-pdf-split",
-          "markdownDescription": "Denies the pdf_split command without any pre-configured scope."
+          "const": "deny-render-page",
+          "markdownDescription": "Denies the render_page command without any pre-configured scope."
         },
         {
-          "description": "Every Surgery for Files command. All of them only read the files they are given and write new files; none can overwrite an input.\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-pdf-page-count`\n- `allow-pdf-merge`\n- `allow-pdf-select`\n- `allow-pdf-reorder`\n- `allow-pdf-delete`\n- `allow-pdf-split`",
+          "description": "Enables the split_document command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-split-document",
+          "markdownDescription": "Enables the split_document command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the split_document command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-split-document",
+          "markdownDescription": "Denies the split_document command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the suggested_name command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-suggested-name",
+          "markdownDescription": "Enables the suggested_name command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the suggested_name command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-suggested-name",
+          "markdownDescription": "Denies the suggested_name command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the undo command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-undo",
+          "markdownDescription": "Enables the undo command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the undo command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-undo",
+          "markdownDescription": "Denies the undo command without any pre-configured scope."
+        },
+        {
+          "description": "Every Surgery for Files command. They read the files the user picks, work on private copies, and write only to new files the user creates.\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-list-documents`\n- `allow-open-documents`\n- `allow-render-page`\n- `allow-apply-edit`\n- `allow-split-document`\n- `allow-undo`\n- `allow-redo`\n- `allow-close-document`\n- `allow-suggested-name`\n- `allow-export-document`\n- `allow-export-text`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Every Surgery for Files command. All of them only read the files they are given and write new files; none can overwrite an input.\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-pdf-page-count`\n- `allow-pdf-merge`\n- `allow-pdf-select`\n- `allow-pdf-reorder`\n- `allow-pdf-delete`\n- `allow-pdf-split`"
+          "markdownDescription": "Every Surgery for Files command. They read the files the user picks, work on private copies, and write only to new files the user creates.\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-list-documents`\n- `allow-open-documents`\n- `allow-render-page`\n- `allow-apply-edit`\n- `allow-split-document`\n- `allow-undo`\n- `allow-redo`\n- `allow-close-document`\n- `allow-suggested-name`\n- `allow-export-document`\n- `allow-export-text`"
         }
       ]
     }

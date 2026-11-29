@@ -26,6 +26,9 @@
       ],
       "@tauri-apps/api/*": [
         "./node_modules/@tauri-apps/api/*"
+      ],
+      "@tauri-apps/plugin-dialog": [
+        "./node_modules/@tauri-apps/plugin-dialog"
       ]
     }
   },

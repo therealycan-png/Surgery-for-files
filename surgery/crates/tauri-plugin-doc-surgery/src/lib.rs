@@ -1,29 +1,78 @@
 //! Tauri commands for Surgery for Files.
 //!
-//! Every command is a thin wrapper over `doc_core`: it runs the job on a
-//! blocking thread (MuPDF work must not stall the UI thread), then saves the
-//! verified result as a new file next to where the user asked. Nothing here
-//! can write over an input file; `doc_core::safe_save` refuses it.
+//! The UI picks files with the system picker (Android: Storage Access
+//! Framework `content://` documents, which also cover Drive, Downloads and
+//! USB). This plugin copies each picked file into the app's private
+//! workspace once, runs every edit there through `doc_core` (checked,
+//! versioned, undoable, crash-safe), and writes results only to a NEW
+//! document the user creates with the system "Save as" dialog. The user's
+//! original file is read once and never written.
+//!
+//! Slow work runs on a blocking thread so the UI never freezes.
 
+// Several commands bind a result before returning it so the workspace lock
+// is released before the state it borrows from (edition-2021 drop order).
+#![allow(clippy::let_and_return)]
+
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
-use doc_core::safe_save::{edited_name, VerifiedOutput};
-use serde::Serialize;
+use doc_core::safe_save::edited_name;
+use doc_core::workspace::{self, DocInfo, Edit, EditOutcome, Workspace};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tauri::ipc::Response;
+use tauri::path::BaseDirectory;
 use tauri::plugin::{Builder, TauriPlugin};
 use tauri::{AppHandle, Manager, Runtime};
+use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
-/// Registers the plugin. In the app: `.plugin(tauri_plugin_doc_surgery::init())`.
+/// Bundled OCR model, as listed in the app's `bundle.resources`.
+const TESSDATA_RESOURCE: &str = "tessdata/eng.traineddata";
+/// Widest preview the UI may ask for.
+const MAX_PREVIEW_PX: u32 = 3000;
+
+struct Shared<R: Runtime> {
+    ws: Mutex<Workspace>,
+    #[cfg(target_os = "android")]
+    android: tauri::plugin::PluginHandle<R>,
+    #[cfg(not(target_os = "android"))]
+    _r: std::marker::PhantomData<R>,
+}
+
+/// Registers the plugin. The app must also register `tauri_plugin_fs` and
+/// `tauri_plugin_dialog`.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("doc-surgery")
         .invoke_handler(tauri::generate_handler![
             engine_info,
-            pdf_page_count,
-            pdf_merge,
-            pdf_select,
-            pdf_reorder,
-            pdf_delete,
-            pdf_split,
+            list_documents,
+            open_documents,
+            render_page,
+            apply_edit,
+            split_document,
+            undo,
+            redo,
+            close_document,
+            suggested_name,
+            export_document,
+            export_text,
         ])
+        .setup(|app, _api| {
+            let root = app.path().app_data_dir()?.join("workspace");
+            let ws = Workspace::open(&root, None).map_err(|e| e.to_string())?;
+            #[cfg(target_os = "android")]
+            let android = _api.register_android_plugin("app.surgeryforfiles.docsurgery", "DocSurgeryPlugin")?;
+            app.manage(Shared::<R> {
+                ws: Mutex::new(ws),
+                #[cfg(target_os = "android")]
+                android,
+                #[cfg(not(target_os = "android"))]
+                _r: std::marker::PhantomData,
+            });
+            Ok(())
+        })
         .build()
 }
 
@@ -38,168 +87,251 @@ struct EngineInfo {
 fn engine_info() -> EngineInfo {
     EngineInfo {
         engine: "MuPDF",
-        features: &["pdf-pages", "ocr", "redaction", "pdf-to-docx"],
-        milestone: "M0",
+        features: &["pdf-pages", "markup", "redaction", "ocr", "optimize", "text"],
+        milestone: "M1",
     }
 }
 
+/// Documents still open from before (also after Android closed the app).
 #[tauri::command]
-async fn pdf_page_count(path: String) -> Result<usize, String> {
-    let path = local_path(&path)?;
-    run(move || doc_core::pdf::page_count(&path)).await
+fn list_documents<R: Runtime>(app: AppHandle<R>) -> Result<Vec<DocInfo>, String> {
+    let state = app.state::<Shared<R>>();
+    let docs = lock(&state)?.documents().map_err(msg);
+    docs
 }
 
-/// Merges `inputs` in order and saves the result in `out_dir`.
+/// Copies picked files into the workspace. `uris` are what the file picker
+/// returned (`content://` on Android, paths on desktop).
 #[tauri::command]
-async fn pdf_merge<R: Runtime>(
-    app: AppHandle<R>,
-    inputs: Vec<String>,
-    out_dir: String,
-) -> Result<String, String> {
-    let inputs = inputs
-        .iter()
-        .map(|p| local_path(p))
-        .collect::<Result<Vec<_>, _>>()?;
-    let staging = staging_dir(&app)?;
-    let out_dir = local_path(&out_dir)?;
-    run(move || {
-        let refs: Vec<&Path> = inputs.iter().map(PathBuf::as_path).collect();
-        let out = doc_core::pdf::merge(&refs, &staging)?;
-        save_next_to(out, &out_dir, &inputs[0], "merged", &refs)
+async fn open_documents<R: Runtime>(app: AppHandle<R>, uris: Vec<String>) -> Result<Vec<DocInfo>, String> {
+    blocking(move || {
+        let state = app.state::<Shared<R>>();
+        let mut opened = Vec::new();
+        for uri in uris {
+            let name = display_name(&app, &state, &uri);
+            let file = open_read(&app, &uri)?;
+            let info = lock(&state)?.import(&name, file).map_err(msg)?;
+            opened.push(info);
+        }
+        Ok(opened)
     })
     .await
 }
 
-/// Builds a new PDF from `pages` (0-based, in order) of `input`.
+/// A page preview as PNG bytes (sent raw, not as JSON, to keep it fast).
 #[tauri::command]
-async fn pdf_select<R: Runtime>(
+async fn render_page<R: Runtime>(
     app: AppHandle<R>,
-    input: String,
-    pages: Vec<usize>,
-) -> Result<String, String> {
-    one_input(app, input, move |src, staging| {
-        doc_core::pdf::select(src, &pages, staging)
+    id: String,
+    page: usize,
+    width: u32,
+) -> Result<Response, String> {
+    blocking(move || {
+        let path = lock(&app.state::<Shared<R>>())?.current_path(&id).map_err(msg)?;
+        let png = doc_core::pdf::render::page_png(&path, page, width.clamp(16, MAX_PREVIEW_PX)).map_err(msg)?;
+        Ok(Response::new(png))
     })
     .await
 }
 
+/// Runs one edit and makes the checked result the current version.
 #[tauri::command]
-async fn pdf_reorder<R: Runtime>(
-    app: AppHandle<R>,
-    input: String,
-    order: Vec<usize>,
-) -> Result<String, String> {
-    one_input(app, input, move |src, staging| {
-        doc_core::pdf::reorder(src, &order, staging)
+async fn apply_edit<R: Runtime>(app: AppHandle<R>, id: String, edit: Edit) -> Result<EditOutcome, String> {
+    blocking(move || {
+        let state = app.state::<Shared<R>>();
+        let tessdata = match edit {
+            Edit::Ocr => Some(ensure_tessdata(&app)?),
+            _ => None,
+        };
+        let mut job = lock(&state)?.begin(&id, &edit).map_err(msg)?;
+        if tessdata.is_some() {
+            job.tessdata = tessdata;
+        }
+        let result = workspace::run(&job, &edit);
+        let outcome = lock(&state)?.finish(job, result).map_err(msg);
+        outcome
     })
     .await
 }
 
+/// Splits a document into new documents at half-open, 0-based ranges.
 #[tauri::command]
-async fn pdf_delete<R: Runtime>(
+async fn split_document<R: Runtime>(
     app: AppHandle<R>,
-    input: String,
-    pages: Vec<usize>,
-) -> Result<String, String> {
-    one_input(app, input, move |src, staging| {
-        doc_core::pdf::delete(src, &pages, staging)
-    })
-    .await
-}
-
-/// Splits `input` at the given half-open, 0-based ranges `[start, end)`.
-#[tauri::command]
-async fn pdf_split<R: Runtime>(
-    app: AppHandle<R>,
-    input: String,
+    id: String,
     ranges: Vec<(usize, usize)>,
-) -> Result<Vec<String>, String> {
-    let src = local_path(&input)?;
-    let staging = staging_dir(&app)?;
-    run(move || {
+) -> Result<Vec<DocInfo>, String> {
+    blocking(move || {
+        let state = app.state::<Shared<R>>();
+        let (path, name, staging) = {
+            let ws = lock(&state)?;
+            (ws.current_path(&id).map_err(msg)?, ws.name(&id).map_err(msg)?, ws.staging_dir())
+        };
         let ranges: Vec<_> = ranges.into_iter().map(|(a, b)| a..b).collect();
-        let parts = doc_core::pdf::split(&src, &ranges, &staging)?;
-        let dir = parent_dir(&src)?;
-        parts
-            .into_iter()
-            .enumerate()
-            .map(|(i, part)| save_next_to(part, &dir, &src, &format!("part {}", i + 1), &[&src]))
-            .collect()
+        let parts = doc_core::pdf::split(&path, &ranges, &staging).map_err(msg)?;
+        let docs = lock(&state)?.add_results(&name, parts).map_err(msg);
+        docs
     })
     .await
 }
 
-async fn one_input<R, F>(app: AppHandle<R>, input: String, job: F) -> Result<String, String>
-where
-    R: Runtime,
-    F: FnOnce(&Path, &Path) -> doc_core::Result<VerifiedOutput> + Send + 'static,
-{
-    let src = local_path(&input)?;
-    let staging = staging_dir(&app)?;
-    run(move || {
-        let out = job(&src, &staging)?;
-        let dir = parent_dir(&src)?;
-        save_next_to(out, &dir, &src, "", &[&src])
+#[tauri::command]
+fn undo<R: Runtime>(app: AppHandle<R>, id: String) -> Result<DocInfo, String> {
+    let state = app.state::<Shared<R>>();
+    let doc = lock(&state)?.undo(&id).map_err(msg);
+    doc
+}
+
+#[tauri::command]
+fn redo<R: Runtime>(app: AppHandle<R>, id: String) -> Result<DocInfo, String> {
+    let state = app.state::<Shared<R>>();
+    let doc = lock(&state)?.redo(&id).map_err(msg);
+    doc
+}
+
+/// Removes the document from the app. The user's original is not affected.
+#[tauri::command]
+fn close_document<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
+    let state = app.state::<Shared<R>>();
+    let done = lock(&state)?.close(&id).map_err(msg);
+    done
+}
+
+/// A name for the "Save as" dialog, e.g. "Report (edited 2026-11-29 14.05).pdf".
+#[tauri::command]
+fn suggested_name<R: Runtime>(app: AppHandle<R>, id: String, ext: String) -> Result<String, String> {
+    let state = app.state::<Shared<R>>();
+    let name = lock(&state)?.name(&id).map_err(msg)?;
+    let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s);
+    let ext = if ext == "txt" { "txt" } else { "pdf" };
+    Ok(edited_name(&format!("{stem}.{ext}"), &chrono::Local::now()))
+}
+
+/// Writes the current version into a NEW document the user just created
+/// with the "Save as" dialog, then reads it back to prove it arrived whole.
+#[tauri::command]
+async fn export_document<R: Runtime>(app: AppHandle<R>, id: String, uri: String) -> Result<(), String> {
+    blocking(move || {
+        let path = lock(&app.state::<Shared<R>>())?.current_path(&id).map_err(msg)?;
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        write_and_check(&app, &uri, &bytes)
     })
     .await
 }
 
-/// Saves a verified result in `dir` as "<original name> (edited <time>)",
-/// with an optional label such as "merged" or "part 2".
-fn save_next_to(
-    out: VerifiedOutput,
-    dir: &Path,
-    original: &Path,
-    label: &str,
-    originals: &[&Path],
-) -> doc_core::Result<String> {
-    let file_name = original
+/// Saves the document's text as a .txt file the user just created.
+#[tauri::command]
+async fn export_text<R: Runtime>(app: AppHandle<R>, id: String, uri: String) -> Result<(), String> {
+    blocking(move || {
+        let path = lock(&app.state::<Shared<R>>())?.current_path(&id).map_err(msg)?;
+        let text = doc_core::pdf::extract_text(&path).map_err(msg)?;
+        write_and_check(&app, &uri, text.as_bytes())
+    })
+    .await
+}
+
+// ---- helpers ----
+
+fn write_and_check<R: Runtime>(app: &AppHandle<R>, uri: &str, bytes: &[u8]) -> Result<(), String> {
+    let target = parse_target(uri)?;
+    {
+        let mut opts = OpenOptions::new();
+        opts.write(true).truncate(true).create(true);
+        let mut out = app.fs().open(target.clone(), opts).map_err(|e| format!("could not write the new file: {e}"))?;
+        std::io::Write::write_all(&mut out, bytes).map_err(|e| format!("could not write the new file: {e}"))?;
+        out.sync_all().ok();
+    }
+    let mut back = Vec::with_capacity(bytes.len());
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    app.fs()
+        .open(target, opts)
+        .and_then(|mut f| f.read_to_end(&mut back))
+        .map_err(|e| format!("could not read the new file back to check it: {e}"))?;
+    if Sha256::digest(&back) != Sha256::digest(bytes) {
+        return Err("the saved file does not match what was written; please save again".into());
+    }
+    Ok(())
+}
+
+fn open_read<R: Runtime>(app: &AppHandle<R>, uri: &str) -> Result<std::fs::File, String> {
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    app.fs()
+        .open(parse_target(uri)?, opts)
+        .map_err(|e| format!("could not open the file: {e}"))
+}
+
+fn parse_target(uri: &str) -> Result<FilePath, String> {
+    uri.parse::<FilePath>().map_err(|e| format!("not a usable file location: {e}"))
+}
+
+/// The name the user knows the file by.
+fn display_name<R: Runtime>(_app: &AppHandle<R>, _state: &Shared<R>, uri: &str) -> String {
+    #[cfg(target_os = "android")]
+    if uri.starts_with("content://") {
+        #[derive(Serialize)]
+        struct Args<'a> {
+            uri: &'a str,
+        }
+        #[derive(Deserialize)]
+        struct Name {
+            name: Option<String>,
+        }
+        if let Ok(Name { name: Some(n) }) = _state.android.run_mobile_plugin::<Name>("displayName", Args { uri }) {
+            if !n.trim().is_empty() {
+                return n;
+            }
+        }
+        return "document.pdf".to_owned();
+    }
+    Path::new(uri.strip_prefix("file://").unwrap_or(uri))
         .file_name()
         .and_then(|n| n.to_str())
-        .ok_or_else(|| doc_core::Error::Invalid("the file name is not readable".into()))?;
-    let mut name = edited_name(file_name, &chrono::Local::now());
-    if !label.is_empty() {
-        name = name.replacen(" (edited ", &format!(" ({label}, edited "), 1);
+        .map_or_else(|| "document.pdf".to_owned(), str::to_owned)
+}
+
+/// Copies the bundled OCR model out of the APK once, into app storage where
+/// Tesseract can read it as a normal file.
+fn ensure_tessdata<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("tessdata");
+    let target = dir.join("eng.traineddata");
+    if target.is_file() {
+        return Ok(dir);
     }
-    let saved = out.persist_new(dir, &name, originals)?;
-    log::info!("saved {}", saved.display());
-    Ok(saved.to_string_lossy().into_owned())
-}
-
-/// M0 works on plain file paths. Android `content://` documents from the
-/// system picker arrive with the Storage Access Framework bridge in M1; until
-/// then they are refused with a clear message instead of failing oddly.
-fn local_path(p: &str) -> Result<PathBuf, String> {
-    if p.starts_with("content://") {
-        return Err(
-            "Files from the Android picker are supported from milestone M1. \
-                    This build can only open files by path."
-                .into(),
-        );
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let source = app
+        .path()
+        .resolve(TESSDATA_RESOURCE, BaseDirectory::Resource)
+        .map_err(|e| format!("the OCR data is missing from this build: {e}"))?;
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    let mut input = app.fs().open(source, opts).map_err(|e| format!("the OCR data could not be read: {e}"))?;
+    let tmp = dir.join("eng.traineddata.part");
+    {
+        let mut out = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+        std::io::copy(&mut input, &mut out).map_err(|e| e.to_string())?;
+        out.sync_all().map_err(|e| e.to_string())?;
     }
-    Ok(PathBuf::from(p))
+    std::fs::rename(&tmp, &target).map_err(|e| e.to_string())?;
+    Ok(dir)
 }
 
-fn parent_dir(p: &Path) -> doc_core::Result<PathBuf> {
-    p.parent()
-        .map(Path::to_path_buf)
-        .ok_or_else(|| doc_core::Error::Invalid("the file has no folder".into()))
+fn lock<'a, R: Runtime>(state: &'a Shared<R>) -> Result<std::sync::MutexGuard<'a, Workspace>, String> {
+    // A panic in another command must not lock the user out of their documents.
+    Ok(state.ws.lock().unwrap_or_else(|p| p.into_inner()))
 }
 
-fn staging_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
-    app.path()
-        .app_cache_dir()
-        .map(|d| d.join("surgery-staging"))
-        .map_err(|e| format!("no cache folder: {e}"))
+fn msg(e: doc_core::Error) -> String {
+    e.to_string()
 }
 
-async fn run<T, F>(job: F) -> Result<T, String>
+async fn blocking<T, F>(job: F) -> Result<T, String>
 where
     T: Send + 'static,
-    F: FnOnce() -> doc_core::Result<T> + Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
 {
     tauri::async_runtime::spawn_blocking(job)
         .await
         .map_err(|e| format!("the job stopped unexpectedly: {e}"))?
-        .map_err(|e| e.to_string())
 }

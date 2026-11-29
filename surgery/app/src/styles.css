@@ -1,45 +1,6 @@
-/* Colours and sizes as tokens, so light and dark both work. System fonts
-   only: nothing is downloaded. */
-:root {
-  --bg: #f5f7f8;
-  --fg: #14202a;
-  --muted: #4b5a66;
-  --accent: #146e78;
-  --danger: #a3262a;
-  --radius: 12px;
-  --tap: 48px; /* minimum touch target */
-  color-scheme: light dark;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1518;
-    --fg: #e8eef1;
-    --muted: #a7b6bf;
-    --accent: #5cc3cc;
-    --danger: #ff8a8d;
-  }
-}
-* { box-sizing: border-box; }
+/* App shell. The workspace brings its own styles (scoped to .docs-root). */
+:root { color-scheme: light dark; }
 html, body, #root { height: 100%; margin: 0; }
-body {
-  background: var(--bg);
-  color: var(--fg);
-  font: 16px/1.5 system-ui, -apple-system, "Roboto", sans-serif;
-  -webkit-tap-highlight-color: transparent;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right)
-    env(safe-area-inset-bottom) env(safe-area-inset-left);
-}
-.docs {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 24px;
-  text-align: center;
-}
-.docs h1 { font-size: 1.6rem; margin: 0; }
-.docs p { margin: 0; max-width: 34rem; color: var(--muted); }
-.docs .ready { color: var(--accent); font-weight: 600; }
-.docs [role="alert"] { color: var(--danger); }
+body { background: #f3f5f6; overscroll-behavior: none; }
+@media (prefers-color-scheme: dark) { body { background: #0e1417; } }
+#root { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }

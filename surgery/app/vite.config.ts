@@ -18,6 +18,7 @@ export default defineConfig({
       { find: /^react$/, replacement: local("react") },
       { find: /^react\/(.*)$/, replacement: local("react/$1") },
       { find: /^@tauri-apps\/api\/(.*)$/, replacement: local("@tauri-apps/api/$1") },
+      { find: /^@tauri-apps\/plugin-dialog$/, replacement: local("@tauri-apps/plugin-dialog") },
     ],
   },
 });
