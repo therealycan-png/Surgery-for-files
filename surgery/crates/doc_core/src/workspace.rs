@@ -1,0 +1,472 @@
+//! The documents open in the app, with undo history that survives crashes.
+//!
+//! Every document is a copy inside the app's own storage: the user's original
+//! file is read once and never written. Every edit produces a new, checked
+//! version file; undo and redo only move between versions, so they are
+//! instant and cannot damage anything.
+//!
+//! The list of documents and versions is saved to `state.json` after every
+//! change (written to a temp file, then renamed, so it is never half
+//! written). If Android kills the app, opening the workspace again restores
+//! every document at the version it was on, with its undo history.
+
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{Error, Result};
+use crate::pdf::markup::Markup;
+use crate::pdf::ocr::{self, OcrSummary};
+use crate::pdf::render::{page_sizes, PageSize};
+use crate::pdf::{self};
+use crate::safe_save::VerifiedOutput;
+
+/// Versions kept per document. Older ones are deleted to bound storage.
+pub const MAX_VERSIONS: usize = 20;
+const STATE_FILE: &str = "state.json";
+
+/// An edit to one document. Page numbers are 0-based.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Edit {
+    /// New page order; must use every page once.
+    Reorder {
+        order: Vec<usize>,
+    },
+    Delete {
+        pages: Vec<usize>,
+    },
+    /// Keep only these pages, in this order.
+    Keep {
+        pages: Vec<usize>,
+    },
+    Rotate {
+        pages: Vec<usize>,
+        degrees: i32,
+    },
+    Markup {
+        ops: Vec<Markup>,
+    },
+    /// Add the pages of other open documents at the end.
+    Append {
+        others: Vec<String>,
+    },
+    Optimize,
+    Ocr,
+}
+
+/// What the UI needs to show a document.
+#[derive(Clone, Debug, Serialize)]
+pub struct DocInfo {
+    pub id: String,
+    pub name: String,
+    pub pages: usize,
+    pub sizes: Vec<PageSize>,
+    /// Changes every edit, undo and redo: the UI's cache key for previews.
+    pub version: u64,
+    pub can_undo: bool,
+    pub can_redo: bool,
+}
+
+/// The result of an edit: the document, plus a sentence for the user when
+/// the edit had nothing to do (for example, OCR on a file that has text).
+#[derive(Debug, Serialize)]
+pub struct EditOutcome {
+    pub doc: DocInfo,
+    pub message: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct State {
+    next_id: u64,
+    next_version: u64,
+    docs: Vec<DocRecord>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct DocRecord {
+    id: String,
+    name: String,
+    /// File names inside the document's folder, oldest first.
+    versions: Vec<String>,
+    /// Version stamps, parallel to `versions`.
+    stamps: Vec<u64>,
+    current: usize,
+}
+
+pub struct Workspace {
+    root: PathBuf,
+    tessdata: Option<PathBuf>,
+    state: State,
+    busy: Vec<String>,
+}
+
+/// Paths an edit runs on, taken while the workspace is locked so the slow
+/// work can run without holding the lock.
+pub struct Job {
+    pub id: String,
+    pub input: PathBuf,
+    pub staging: PathBuf,
+    pub others: Vec<PathBuf>,
+    pub tessdata: Option<PathBuf>,
+}
+
+impl Workspace {
+    /// Opens (or creates) the workspace at `root`. Documents whose files have
+    /// gone missing are dropped from the list instead of failing.
+    pub fn open(root: &Path, tessdata: Option<PathBuf>) -> Result<Self> {
+        fs::create_dir_all(root)?;
+        let state_path = root.join(STATE_FILE);
+        let mut state: State = match fs::read(&state_path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_default(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => State::default(),
+            Err(e) => return Err(e.into()),
+        };
+        state.docs.retain(|d| {
+            d.current < d.versions.len()
+                && d.versions.len() == d.stamps.len()
+                && root.join(&d.id).join(&d.versions[d.current]).is_file()
+        });
+        let ws = Self {
+            root: root.to_path_buf(),
+            tessdata,
+            state,
+            busy: Vec::new(),
+        };
+        ws.save_state()?;
+        Ok(ws)
+    }
+
+    pub fn documents(&self) -> Result<Vec<DocInfo>> {
+        self.state.docs.iter().map(|d| self.info(d)).collect()
+    }
+
+    pub fn document(&self, id: &str) -> Result<DocInfo> {
+        self.info(self.record(id)?)
+    }
+
+    /// Copies a document in. `src` is read once and never written.
+    pub fn import(&mut self, name: &str, mut src: impl Read) -> Result<DocInfo> {
+        let id = self.new_id();
+        let dir = self.root.join(&id);
+        fs::create_dir_all(&dir)?;
+        let file = "v0.pdf".to_owned();
+        let path = dir.join(&file);
+        let result = (|| -> Result<()> {
+            let mut out = fs::File::create(&path)?;
+            std::io::copy(&mut src, &mut out)?;
+            out.sync_all()?;
+            // Refuse anything MuPDF cannot open as a PDF, now, with a clear message.
+            pdf::page_count(&path)
+                .map_err(|_| Error::Invalid(format!("'{name}' is not a PDF this app can open")))?;
+            Ok(())
+        })();
+        if let Err(e) = result {
+            let _ = fs::remove_dir_all(&dir);
+            return Err(e);
+        }
+        let stamp = self.new_stamp();
+        self.state.docs.push(DocRecord {
+            id: id.clone(),
+            name: clean_name(name),
+            versions: vec![file],
+            stamps: vec![stamp],
+            current: 0,
+        });
+        self.save_state()?;
+        self.document(&id)
+    }
+
+    /// Path of the document's current version (read-only use).
+    pub fn current_path(&self, id: &str) -> Result<PathBuf> {
+        let d = self.record(id)?;
+        Ok(self.root.join(&d.id).join(&d.versions[d.current]))
+    }
+
+    pub fn name(&self, id: &str) -> Result<String> {
+        Ok(self.record(id)?.name.clone())
+    }
+
+    /// Marks the document busy and returns what an edit needs.
+    pub fn begin(&mut self, id: &str, edit: &Edit) -> Result<Job> {
+        if self.busy.iter().any(|b| b == id) {
+            return Err(Error::Invalid(
+                "this document is still busy with the last change".into(),
+            ));
+        }
+        let input = self.current_path(id)?;
+        let others = match edit {
+            Edit::Append { others } => {
+                if others.is_empty() {
+                    return Err(Error::Invalid("pick at least one document to add".into()));
+                }
+                others
+                    .iter()
+                    .map(|o| self.current_path(o))
+                    .collect::<Result<Vec<_>>>()?
+            }
+            _ => Vec::new(),
+        };
+        self.busy.push(id.to_owned());
+        Ok(Job {
+            id: id.to_owned(),
+            input,
+            staging: self.root.join("staging"),
+            others,
+            tessdata: self.tessdata.clone(),
+        })
+    }
+
+    /// Ends a job. On success the result becomes the new current version and
+    /// any redo history is dropped.
+    pub fn finish(
+        &mut self,
+        job: Job,
+        result: Result<(Option<VerifiedOutput>, Option<String>)>,
+    ) -> Result<EditOutcome> {
+        self.busy.retain(|b| *b != job.id);
+        let (output, message) = result?;
+        if let Some(output) = output {
+            self.push_version(&job.id, output)?;
+        }
+        Ok(EditOutcome {
+            doc: self.document(&job.id)?,
+            message,
+        })
+    }
+
+    /// Adds verified results as new documents (used by split).
+    pub fn add_results(
+        &mut self,
+        base_name: &str,
+        outputs: Vec<VerifiedOutput>,
+    ) -> Result<Vec<DocInfo>> {
+        let mut infos = Vec::new();
+        for (i, out) in outputs.into_iter().enumerate() {
+            let id = self.new_id();
+            let dir = self.root.join(&id);
+            fs::create_dir_all(&dir)?;
+            let saved = out.persist_new(&dir, "v0.pdf", &[])?;
+            let file = file_name(&saved)?;
+            let stamp = self.new_stamp();
+            let (stem, ext) = split_ext(base_name);
+            self.state.docs.push(DocRecord {
+                id: id.clone(),
+                name: format!("{stem} (part {}){ext}", i + 1),
+                versions: vec![file],
+                stamps: vec![stamp],
+                current: 0,
+            });
+            infos.push(id);
+        }
+        self.save_state()?;
+        infos.iter().map(|id| self.document(id)).collect()
+    }
+
+    pub fn undo(&mut self, id: &str) -> Result<DocInfo> {
+        self.not_busy(id)?;
+        let d = self.record_mut(id)?;
+        if d.current == 0 {
+            return Err(Error::Invalid("there is nothing to undo".into()));
+        }
+        d.current -= 1;
+        self.save_state()?;
+        self.document(id)
+    }
+
+    pub fn redo(&mut self, id: &str) -> Result<DocInfo> {
+        self.not_busy(id)?;
+        let d = self.record_mut(id)?;
+        if d.current + 1 >= d.versions.len() {
+            return Err(Error::Invalid("there is nothing to redo".into()));
+        }
+        d.current += 1;
+        self.save_state()?;
+        self.document(id)
+    }
+
+    /// Removes the document and all its versions from the app's storage.
+    /// The user's original file is not affected.
+    pub fn close(&mut self, id: &str) -> Result<()> {
+        self.not_busy(id)?;
+        let i = self
+            .state
+            .docs
+            .iter()
+            .position(|d| d.id == id)
+            .ok_or_else(|| Error::Invalid("that document is not open".into()))?;
+        self.state.docs.remove(i);
+        self.save_state()?;
+        let _ = fs::remove_dir_all(self.root.join(id));
+        Ok(())
+    }
+
+    // ---- private ----
+
+    fn push_version(&mut self, id: &str, output: VerifiedOutput) -> Result<()> {
+        let dir = self.root.join(id);
+        let stamp = self.new_stamp();
+        let saved = output.persist_new(&dir, &format!("v{stamp}.pdf"), &[])?;
+        let file = file_name(&saved)?;
+        let root = self.root.clone();
+        let d = self.record_mut(id)?;
+        // A new edit after undo drops the redo history.
+        for old in d.versions.drain(d.current + 1..) {
+            let _ = fs::remove_file(root.join(id).join(old));
+        }
+        d.stamps.truncate(d.current + 1);
+        d.versions.push(file);
+        d.stamps.push(stamp);
+        while d.versions.len() > MAX_VERSIONS {
+            let old = d.versions.remove(0);
+            d.stamps.remove(0);
+            let _ = fs::remove_file(root.join(id).join(old));
+        }
+        d.current = d.versions.len() - 1;
+        self.save_state()
+    }
+
+    fn info(&self, d: &DocRecord) -> Result<DocInfo> {
+        let path = self.root.join(&d.id).join(&d.versions[d.current]);
+        let sizes = page_sizes(&path)?;
+        Ok(DocInfo {
+            id: d.id.clone(),
+            name: d.name.clone(),
+            pages: sizes.len(),
+            sizes,
+            version: d.stamps[d.current],
+            can_undo: d.current > 0,
+            can_redo: d.current + 1 < d.versions.len(),
+        })
+    }
+
+    fn record(&self, id: &str) -> Result<&DocRecord> {
+        self.state
+            .docs
+            .iter()
+            .find(|d| d.id == id)
+            .ok_or_else(|| Error::Invalid("that document is not open".into()))
+    }
+
+    fn record_mut(&mut self, id: &str) -> Result<&mut DocRecord> {
+        self.state
+            .docs
+            .iter_mut()
+            .find(|d| d.id == id)
+            .ok_or_else(|| Error::Invalid("that document is not open".into()))
+    }
+
+    fn not_busy(&self, id: &str) -> Result<()> {
+        if self.busy.iter().any(|b| b == id) {
+            Err(Error::Invalid(
+                "this document is still busy with the last change".into(),
+            ))
+        } else {
+            Ok(())
+        }
+    }
+
+    fn new_id(&mut self) -> String {
+        self.state.next_id += 1;
+        format!("d{}", self.state.next_id)
+    }
+
+    fn new_stamp(&mut self) -> u64 {
+        self.state.next_version += 1;
+        self.state.next_version
+    }
+
+    /// Writes state.json via a temp file and rename, so it is never half written.
+    fn save_state(&self) -> Result<()> {
+        let tmp = self.root.join(".state.json.tmp");
+        {
+            let mut f = fs::File::create(&tmp)?;
+            f.write_all(
+                &serde_json::to_vec(&self.state).map_err(|e| Error::Journal(e.to_string()))?,
+            )?;
+            f.sync_all()?;
+        }
+        fs::rename(&tmp, self.root.join(STATE_FILE))?;
+        Ok(())
+    }
+}
+
+/// Runs an edit outside the workspace lock. Returns the checked result, or
+/// `None` plus a message when there was nothing to change.
+pub fn run(job: &Job, edit: &Edit) -> Result<(Option<VerifiedOutput>, Option<String>)> {
+    let input = job.input.as_path();
+    let staging = job.staging.as_path();
+    Ok(match edit {
+        Edit::Reorder { order } => (Some(pdf::reorder(input, order, staging)?), None),
+        Edit::Delete { pages } => (Some(pdf::delete(input, pages, staging)?), None),
+        Edit::Keep { pages } => (Some(pdf::select(input, pages, staging)?), None),
+        Edit::Rotate { pages, degrees } => {
+            (Some(pdf::rotate(input, pages, *degrees, staging)?), None)
+        }
+        Edit::Markup { ops } => (Some(pdf::markup::apply(input, ops, staging)?), None),
+        Edit::Append { .. } => {
+            let mut all: Vec<&Path> = vec![input];
+            all.extend(job.others.iter().map(PathBuf::as_path));
+            (Some(pdf::merge(&all, staging)?), None)
+        }
+        Edit::Optimize => match pdf::optimize(input, staging)? {
+            Some(out) => (Some(out), None),
+            None => (
+                None,
+                Some(
+                    "This file is already as small as it can be made without losing quality."
+                        .into(),
+                ),
+            ),
+        },
+        Edit::Ocr => {
+            let tessdata = job
+                .tessdata
+                .as_deref()
+                .ok_or_else(|| Error::Invalid("OCR is not set up on this device".into()))?;
+            match ocr::make_searchable(input, tessdata, "eng", staging)? {
+                Some((out, OcrSummary { pages_read, words_added })) => (
+                    Some(out),
+                    Some(format!("Read {pages_read} scanned page(s) and added {words_added} words. The pages look the same; their text can now be searched and copied.")),
+                ),
+                None => (None, Some("Every page already has text, so there was nothing to read.".into())),
+            }
+        }
+    })
+}
+
+fn file_name(p: &Path) -> Result<String> {
+    p.file_name()
+        .and_then(|n| n.to_str())
+        .map(str::to_owned)
+        .ok_or_else(|| Error::Invalid("bad version file name".into()))
+}
+
+fn split_ext(name: &str) -> (&str, &str) {
+    match name.rfind('.') {
+        Some(i) if i > 0 => (&name[..i], &name[i..]),
+        _ => (name, ""),
+    }
+}
+
+/// Keeps a document name safe to show and to reuse as a file name.
+fn clean_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || "/\\:*?\"<>|".contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        "document.pdf".to_owned()
+    } else {
+        trimmed.chars().take(120).collect()
+    }
+}

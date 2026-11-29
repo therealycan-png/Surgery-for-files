@@ -20,6 +20,10 @@ use crate::safe_save::{write_verified, VerifiedOutput};
 /// Render resolution for OCR. 300 dpi is Tesseract's sweet spot.
 const OCR_DPI: u32 = 300;
 
+/// Tesseract's image library (Leptonica) refuses to run on two threads at
+/// once, so OCR jobs take turns. Everything else stays parallel.
+static OCR_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// What OCR did.
 #[derive(Debug, Serialize)]
 pub struct OcrSummary {
@@ -73,8 +77,11 @@ pub fn make_searchable(
         return Ok(None);
     }
 
-    // 2. OCR each of them into word boxes.
+    // 2. OCR each of them into word boxes, one OCR job at a time.
     std::fs::create_dir_all(staging)?;
+    let _turn = OCR_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut found: Vec<(usize, Vec<mupdf::TextWord>)> = Vec::new();
     for &p in &targets {
         let page = doc.load_page(p as i32)?;
@@ -101,6 +108,7 @@ pub fn make_searchable(
             .collect();
         found.push((p, words));
     }
+    drop(_turn);
     let words_added: usize = found.iter().map(|(_, w)| w.len()).sum();
     let summary = OcrSummary {
         pages_read: targets.len(),

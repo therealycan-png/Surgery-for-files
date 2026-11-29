@@ -11,5 +11,6 @@ pub mod error;
 pub mod journal;
 pub mod pdf;
 pub mod safe_save;
+pub mod workspace;
 
 pub use error::{Error, Result};

@@ -50,3 +50,19 @@ fn ocr_with_missing_language_data_is_a_clear_error() {
     let res = ocr::make_searchable(&scan, &tessdata(), "xyz", &dir.path().join("staging"));
     assert!(matches!(res, Err(Error::Invalid(m)) if m.contains("missing")));
 }
+
+#[test]
+fn two_ocr_jobs_at_the_same_time_both_succeed() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = scanned_pdf(dir.path(), "a.pdf", "FIRST SCAN");
+    let b_dir = dir.path().join("b");
+    std::fs::create_dir_all(&b_dir).unwrap();
+    let b = scanned_pdf(&b_dir, "b.pdf", "SECOND SCAN");
+    let staging = dir.path().join("staging");
+    std::thread::scope(|s| {
+        let ja = s.spawn(|| ocr::make_searchable(&a, &tessdata(), "eng", &staging));
+        let jb = s.spawn(|| ocr::make_searchable(&b, &tessdata(), "eng", &staging));
+        assert!(ja.join().unwrap().unwrap().is_some());
+        assert!(jb.join().unwrap().unwrap().is_some());
+    });
+}

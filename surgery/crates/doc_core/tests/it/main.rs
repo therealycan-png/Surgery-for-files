@@ -8,3 +8,4 @@ mod pdf_ocr;
 mod pdf_pages;
 mod pdf_tools;
 mod safe_save;
+mod workspace;
