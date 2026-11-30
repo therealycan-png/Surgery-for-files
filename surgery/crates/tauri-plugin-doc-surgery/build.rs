@@ -21,6 +21,7 @@ const COMMANDS: &[&str] = &[
     "export_office_pdf",
     "office_to_pdf_document",
     "pdf_to_word",
+    "preview_line_at",
     "helper_status",
     "helper_start",
     "take_incoming",

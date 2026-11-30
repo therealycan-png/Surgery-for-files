@@ -108,3 +108,12 @@ fn a_pdf_becomes_an_editable_word_file_with_its_text() {
         "{text}"
     );
 }
+
+#[test]
+fn a_tap_finds_the_line_of_text_under_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = pdf_with_pages(dir.path(), "s.pdf", &["Tap this line"]);
+    // The label sits at x=72, baseline 92 points from the top.
+    assert_eq!(pdf::render::line_at(&src, 0, 100.0, 85.0).unwrap().as_deref(), Some("Tap this line"));
+    assert_eq!(pdf::render::line_at(&src, 0, 300.0, 600.0).unwrap(), None);
+}

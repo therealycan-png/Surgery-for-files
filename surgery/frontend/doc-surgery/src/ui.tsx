@@ -20,6 +20,8 @@ const PATHS: Record<string, string> = {
   hand: "M8 13V6a1.5 1.5 0 0 1 3 0v5 M11 11V4a1.5 1.5 0 0 1 3 0v7 M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-3-4a1.5 1.5 0 0 1 2.3-2L8 14",
   close: "M6 6l12 12 M18 6 6 18",
   left: "M15 5l-7 7 7 7",
+  up: "M5 15l7-7 7 7",
+  down: "M5 9l7 7 7-7",
   right: "M9 5l7 7-7 7",
   more: "M5 12h.01 M12 12h.01 M19 12h.01",
   check: "M5 12l5 5 9-10",

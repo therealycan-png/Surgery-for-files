@@ -1,10 +1,12 @@
 // Typed wrappers for the doc-surgery Tauri plugin. Page numbers are 0-based.
-// Page coordinates are points (1/72 inch) with the origin at the top left of
-// the page as shown.
-import { invoke } from "@tauri-apps/api/core";
+// PDF page coordinates are points (1/72 inch) with the origin at the top
+// left of the page as shown.
+import { addPluginListener, invoke } from "@tauri-apps/api/core";
 import { open as pickFiles, save as pickSaveTarget } from "@tauri-apps/plugin-dialog";
 
 const cmd = (name: string) => `plugin:doc-surgery|${name}`;
+
+export type DocKind = "pdf" | "docx" | "pptx";
 
 export interface PageSize {
   width: number;
@@ -14,7 +16,10 @@ export interface PageSize {
 export interface DocInfo {
   id: string;
   name: string;
+  kind: DocKind;
+  /** PDF pages or PowerPoint slides; 0 for Word. */
   pages: number;
+  /** PDF page sizes (empty for Word and PowerPoint). */
   sizes: PageSize[];
   /** Changes on every edit, undo and redo. */
   version: number;
@@ -31,6 +36,16 @@ export type Markup =
   | { kind: "note"; page: number; at: [number, number]; text: string }
   | { kind: "redact"; page: number; rects: RectPt[] };
 
+export type OfficeEdit =
+  | { op: "replace"; find: string; with: string; match_case: boolean }
+  | { op: "set_text"; item: string; text: string }
+  | { op: "fill"; values: Record<string, string> }
+  | { op: "slides"; order: number[] }
+  | { op: "set_notes"; slide: number; text: string }
+  | { op: "replace_image"; item: string; image: string }
+  | { op: "add_row"; table: number; after: number }
+  | { op: "delete_row"; table: number; row: number };
+
 export type Edit =
   | { op: "reorder"; order: number[] }
   | { op: "delete"; pages: number[] }
@@ -39,67 +54,123 @@ export type Edit =
   | { op: "markup"; ops: Markup[] }
   | { op: "append"; others: string[] }
   | { op: "optimize" }
-  | { op: "ocr" };
+  | { op: "ocr" }
+  | { op: "office"; edit: OfficeEdit };
 
 export interface EditOutcome {
   doc: DocInfo;
   message: string | null;
 }
 
-export interface EngineInfo {
-  engine: string;
-  features: string[];
-  milestone: string;
+/** One editable thing in a Word or PowerPoint file. */
+export interface Item {
+  id: string;
+  kind: "paragraph" | "cell" | "header" | "footer" | "note-text" | "slide" | "notes" | "image";
+  text: string;
+  slide: number | null;
+  cell: [number, number, number] | null;
 }
 
-export const engineInfo = () => invoke<EngineInfo>(cmd("engine_info"));
+export interface Slide {
+  index: number;
+  part: string;
+  title: string;
+  notes: string;
+}
+
+export interface HelperStatus {
+  available: boolean;
+  termux_installed: boolean;
+  permission: boolean;
+  running: boolean;
+  warm: boolean;
+  wrong_token: boolean;
+}
+
 export const listDocuments = () => invoke<DocInfo[]>(cmd("list_documents"));
-export const applyEdit = (id: string, edit: Edit) =>
-  invoke<EditOutcome>(cmd("apply_edit"), { id, edit });
+export const applyEdit = (id: string, edit: Edit) => invoke<EditOutcome>(cmd("apply_edit"), { id, edit });
+export const office = (id: string, edit: OfficeEdit) => applyEdit(id, { op: "office", edit });
 export const splitDocument = (id: string, ranges: [number, number][]) =>
   invoke<DocInfo[]>(cmd("split_document"), { id, ranges });
 export const undo = (id: string) => invoke<DocInfo>(cmd("undo"), { id });
 export const redo = (id: string) => invoke<DocInfo>(cmd("redo"), { id });
 export const closeDocument = (id: string) => invoke<void>(cmd("close_document"), { id });
+export const openUris = (uris: string[]) => invoke<DocInfo[]>(cmd("open_documents"), { uris });
 
-/** A page preview as PNG bytes. */
+/** A page preview as PNG bytes (PDF pages, or Word/PowerPoint preview pages). */
 export const renderPage = (id: string, page: number, width: number) =>
   invoke<ArrayBuffer>(cmd("render_page"), { id, page, width: Math.round(width) });
 
-/** Opens the system file picker and copies the chosen PDFs into the app. */
-export async function openPdfs(): Promise<DocInfo[]> {
-  const picked = await pickFiles({
-    multiple: true,
-    filters: [{ name: "PDF", extensions: ["pdf"] }],
-  });
-  if (!picked) return [];
-  const uris = Array.isArray(picked) ? picked : [picked];
-  if (uris.length === 0) return [];
-  return invoke<DocInfo[]>(cmd("open_documents"), { uris });
+export const officeItems = (id: string) => invoke<Item[]>(cmd("office_items"), { id });
+export const officeSlides = (id: string) => invoke<Slide[]>(cmd("office_slides"), { id });
+export const officePlaceholders = (id: string) => invoke<string[]>(cmd("office_placeholders"), { id });
+export const officeImage = (id: string, item: string) => invoke<ArrayBuffer>(cmd("office_image"), { id, item });
+export const officePreview = (id: string) => invoke<{ pages: number; sizes: PageSize[] }>(cmd("office_preview"), { id });
+export const previewLineAt = (id: string, page: number, x: number, y: number) =>
+  invoke<string | null>(cmd("preview_line_at"), { id, page, x, y });
+export const officeToPdfDocument = (id: string) => invoke<DocInfo>(cmd("office_to_pdf_document"), { id });
+export const pdfToWord = (id: string) => invoke<DocInfo>(cmd("pdf_to_word"), { id });
+
+export const helperStatus = () => invoke<HelperStatus>(cmd("helper_status"));
+export const helperStart = () => invoke<{ running: boolean; asked_permission: boolean }>(cmd("helper_start"));
+export const takeIncoming = () => invoke<string[]>(cmd("take_incoming"));
+export const persistAccess = (uri: string) => invoke<boolean>(cmd("persist_access"), { uri });
+
+/** Runs `cb` whenever files arrive by Share, Open with or drag-and-drop. */
+export async function onIncoming(cb: () => void): Promise<() => void> {
+  try {
+    const l = await addPluginListener("doc-surgery", "incoming", cb);
+    return () => l.unregister();
+  } catch {
+    return () => {}; // not on Android (desktop dev): nothing to listen to
+  }
 }
 
-/**
- * Asks where to save (always a NEW file) and writes the document there.
- * Returns false when the user cancelled.
- */
-export async function savePdf(id: string): Promise<boolean> {
-  const defaultPath = await invoke<string>(cmd("suggested_name"), { id, ext: "pdf" });
-  const uri = await pickSaveTarget({
-    defaultPath,
-    filters: [{ name: "PDF", extensions: ["pdf"] }],
-  });
+const OPENABLE = [{ name: "PDF, Word, PowerPoint", extensions: ["pdf", "docx", "pptx"] }];
+
+/** Opens the system file picker; returns the picked locations (may be empty). */
+export async function pickDocuments(): Promise<string[]> {
+  const picked = await pickFiles({ multiple: true, filters: OPENABLE });
+  if (!picked) return [];
+  return Array.isArray(picked) ? picked : [picked];
+}
+
+/** Picks one PNG or JPEG picture. */
+export async function pickPicture(): Promise<string | null> {
+  const picked = await pickFiles({ multiple: false, filters: [{ name: "Picture", extensions: ["png", "jpg", "jpeg"] }] });
+  return typeof picked === "string" ? picked : null;
+}
+
+async function saveTarget(id: string, ext: "doc" | "pdf" | "txt", filter: { name: string; extensions: string[] }) {
+  const defaultPath = await invoke<string>(cmd("suggested_name"), { id, ext });
+  return pickSaveTarget({ defaultPath, filters: [filter] });
+}
+
+const FILTERS: Record<DocKind, { name: string; extensions: string[] }> = {
+  pdf: { name: "PDF", extensions: ["pdf"] },
+  docx: { name: "Word document", extensions: ["docx"] },
+  pptx: { name: "PowerPoint presentation", extensions: ["pptx"] },
+};
+
+/** Saves the document as a NEW file in its own format. False if cancelled. */
+export async function saveDocument(doc: DocInfo): Promise<boolean> {
+  const uri = await saveTarget(doc.id, "doc", FILTERS[doc.kind]);
   if (!uri) return false;
-  await invoke<void>(cmd("export_document"), { id, uri });
+  await invoke<void>(cmd("export_document"), { id: doc.id, uri });
+  return true;
+}
+
+/** Saves a Word/PowerPoint document as a NEW PDF (needs the helper). */
+export async function saveAsPdf(doc: DocInfo): Promise<boolean> {
+  const uri = await saveTarget(doc.id, "pdf", FILTERS.pdf);
+  if (!uri) return false;
+  await invoke<void>(cmd("export_office_pdf"), { id: doc.id, uri });
   return true;
 }
 
 /** Saves the document's text as a new .txt file. */
 export async function saveText(id: string): Promise<boolean> {
-  const defaultPath = await invoke<string>(cmd("suggested_name"), { id, ext: "txt" });
-  const uri = await pickSaveTarget({
-    defaultPath,
-    filters: [{ name: "Text", extensions: ["txt"] }],
-  });
+  const uri = await saveTarget(id, "txt", { name: "Text", extensions: ["txt"] });
   if (!uri) return false;
   await invoke<void>(cmd("export_text"), { id, uri });
   return true;

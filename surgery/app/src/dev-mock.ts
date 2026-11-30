@@ -5,7 +5,9 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 
 interface Page { label: string; rot: number; marks: number }
-interface Doc { id: string; name: string; versions: Page[][]; current: number; stamp: number }
+interface Doc { id: string; name: string; kind: "pdf" | "docx" | "pptx"; versions: Page[][]; current: number; stamp: number }
+interface OItem { id: string; kind: string; text: string; slide: number | null; cell: [number, number, number] | null }
+const office = new Map<string, { items: OItem[]; notes: string[] }>();
 
 const docs: Doc[] = [];
 let nextId = 1;
@@ -16,18 +18,20 @@ function info(d: Doc) {
   return {
     id: d.id,
     name: d.name,
-    pages: pages.length,
-    sizes: pages.map((p) => (p.rot % 180 ? { width: 792, height: 612 } : { width: 612, height: 792 })),
+    kind: d.kind,
+    pages: d.kind === "docx" ? 0 : pages.length,
+    sizes: d.kind !== "pdf" ? [] : pages.map((p) => (p.rot % 180 ? { width: 792, height: 612 } : { width: 612, height: 792 })),
     version: d.stamp,
     can_undo: d.current > 0,
     can_redo: d.current + 1 < d.versions.length,
   };
 }
 
-function newDoc(name: string, n: number): Doc {
+function newDoc(name: string, n: number, kind: Doc["kind"] = "pdf"): Doc {
   const d: Doc = {
     id: `m${nextId++}`,
     name,
+    kind,
     versions: [Array.from({ length: n }, (_, i) => ({ label: `${name.replace(/\.pdf$/, "")} · page ${i + 1}`, rot: 0, marks: 0 }))],
     current: 0,
     stamp: nextStamp++,
@@ -68,8 +72,31 @@ async function render(d: Doc, page: number, width: number): Promise<ArrayBuffer>
   return blob.arrayBuffer();
 }
 
+function newOffice(name: string, kind: "docx" | "pptx") {
+  const d = newDoc(name, kind === "pptx" ? 3 : 2, kind);
+  const items: OItem[] = kind === "docx"
+    ? [
+        { id: "word/header1.xml#0", kind: "header", text: "{{school}} Science Fair 2026", slide: null, cell: null },
+        { id: "word/document.xml#0", kind: "paragraph", text: "Dear {{teacher}},", slide: null, cell: null },
+        { id: "word/document.xml#1", kind: "paragraph", text: "Here are my details for the Liquid Tree project. Please let me know if anything is missing.", slide: null, cell: null },
+        { id: "word/document.xml#2", kind: "cell", text: "Sensor", slide: null, cell: [0, 0, 0] },
+        { id: "word/document.xml#3", kind: "cell", text: "Reading", slide: null, cell: [0, 0, 1] },
+        { id: "word/document.xml#4", kind: "cell", text: "PM2.5", slide: null, cell: [0, 1, 0] },
+        { id: "word/document.xml#5", kind: "cell", text: "12 µg/m³", slide: null, cell: [0, 1, 1] },
+        { id: "word/document.xml@rId9", kind: "image", text: "Project photo", slide: null, cell: null },
+      ]
+    : [0, 1, 2].flatMap((i) => [
+        { id: `ppt/slides/slide${i + 1}.xml#0`, kind: "slide", text: ["Liquid Tree", "Results", "Thank you"][i], slide: i, cell: null },
+        { id: `ppt/slides/slide${i + 1}.xml#1`, kind: "slide", text: ["A living air filter · {{name}}", "PM2.5 down 38% in 30 minutes", "Questions?"][i], slide: i, cell: null },
+      ]);
+  office.set(d.id, { items, notes: ["Introduce the team", "Point at the decay curve", ""] });
+  return d;
+}
+
 export function installDevMock() {
   newDoc("Research paper draft.pdf", 7);
+  newOffice("Letter to adviser.docx", "docx");
+  newOffice("Defense slides.pptx", "pptx");
   mockIPC(async (cmd, args: any) => {
     await new Promise((r) => setTimeout(r, 120));
     const find = (id: string) => {
@@ -84,6 +111,37 @@ export function installDevMock() {
         return "content://mock/saved.pdf";
       case "plugin:doc-surgery|engine_info":
         return { engine: "MuPDF (browser preview)", features: [], milestone: "M1" };
+      case "plugin:doc-surgery|helper_status":
+        return { available: true, termux_installed: true, permission: true, running: true, warm: true, wrong_token: false };
+      case "plugin:doc-surgery|helper_start":
+        return { running: true, asked_permission: false };
+      case "plugin:doc-surgery|take_incoming":
+        return [];
+      case "plugin:doc-surgery|persist_access":
+        return true;
+      case "plugin:doc-surgery|office_items":
+        return office.get(args.id)?.items ?? [];
+      case "plugin:doc-surgery|office_placeholders":
+        return [...new Set((office.get(args.id)?.items ?? []).flatMap((i) => [...i.text.matchAll(/\{\{\s*([^}]+?)\s*\}\}/g)].map((m) => m[1])))];
+      case "plugin:doc-surgery|office_slides": {
+        const o = office.get(args.id)!;
+        return [0, 1, 2].map((i) => ({ index: i, part: `ppt/slides/slide${i + 1}.xml`, title: o.items.find((x) => x.slide === i)?.text ?? "", notes: o.notes[i] }));
+      }
+      case "plugin:doc-surgery|office_preview": {
+        const d = find(args.id);
+        return { pages: d.versions[d.current].length, sizes: d.versions[d.current].map(() => (d.kind === "pptx" ? { width: 720, height: 405 } : { width: 612, height: 792 })) };
+      }
+      case "plugin:doc-surgery|preview_line_at":
+        return office.get(args.id)?.items.find((i) => i.kind !== "image")?.text ?? null;
+      case "plugin:doc-surgery|office_image": {
+        const c = document.createElement("canvas");
+        c.width = 120; c.height = 90;
+        const g = c.getContext("2d")!;
+        g.fillStyle = "#4caf50"; g.fillRect(0, 0, 120, 90);
+        g.fillStyle = "#e8f5e9"; g.beginPath(); g.arc(60, 40, 22, 0, 7); g.fill();
+        const b: Blob = await new Promise((r) => c.toBlob((x) => r(x!), "image/png"));
+        return b.arrayBuffer();
+      }
       case "plugin:doc-surgery|list_documents":
         return docs.map(info);
       case "plugin:doc-surgery|open_documents":
@@ -135,6 +193,17 @@ export function installDevMock() {
           case "append": e.others.forEach((o: string) => pages.push(...find(o).versions[find(o).current])); push(d, pages); break;
           case "optimize": message = "This file is already as small as it can be made without losing quality."; break;
           case "ocr": message = "Every page already has text, so there was nothing to read."; break;
+          case "office": {
+            const o = office.get(d.id)!;
+            const oe = e.edit;
+            if (oe.op === "set_text") o.items = o.items.map((i) => (i.id === oe.item ? { ...i, text: oe.text } : i));
+            if (oe.op === "fill") o.items = o.items.map((i) => ({ ...i, text: i.text.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (m: string, n: string) => oe.values[n] ?? m) }));
+            if (oe.op === "replace") o.items = o.items.map((i) => ({ ...i, text: i.text.split(oe.find).join(oe.with) }));
+            if (oe.op === "set_notes") o.notes[oe.slide] = oe.text;
+            push(d, pages);
+            message = "Done.";
+            break;
+          }
         }
         return { doc: info(d), message };
       }

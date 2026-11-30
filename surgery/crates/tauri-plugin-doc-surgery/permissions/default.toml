@@ -23,6 +23,7 @@ permissions = [
   "allow-export-office-pdf",
   "allow-office-to-pdf-document",
   "allow-pdf-to-word",
+  "allow-preview-line-at",
   "allow-helper-status",
   "allow-helper-start",
   "allow-take-incoming",

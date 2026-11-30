@@ -70,6 +70,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             office::export_office_pdf,
             office::office_to_pdf_document,
             office::pdf_to_word,
+            office::preview_line_at,
             helper::helper_status,
             helper::helper_start,
             take_incoming,

@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DocInfo, Edit, Markup, Rgb, RectPt } from "./commands";
 import { previewWidth, usePreview } from "./previews";
+import { actionOf, useKeymap } from "./keymap";
 import { Toolbar, type Tool, type ToolSettings } from "./Toolbar";
 import { Button, Dialog } from "./ui";
 
@@ -155,19 +156,21 @@ export function PageView(props: {
     props.onEdit({ op: "markup", ops }, `Applied ${ops.length} change${ops.length > 1 ? "s" : ""}.`);
   };
 
-  // Keyboard: arrows change page when nothing is being drawn.
+  // Keyboard (customisable in Settings): pages and tools.
+  const keymap = useKeymap();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e)) return;
-      if (e.key === "ArrowRight" || e.key === "PageDown") page + 1 < doc.pages && props.onPage(page + 1);
-      if (e.key === "ArrowLeft" || e.key === "PageUp") page > 0 && props.onPage(page - 1);
-      const tools: Record<string, Tool> = { v: "hand", p: "pen", h: "highlight", n: "note", r: "redact" };
-      const t = tools[e.key.toLowerCase()];
-      if (t && !e.ctrlKey && !e.metaKey) setSettings((s) => ({ ...s, tool: t }));
+      const a = actionOf(e, keymap);
+      if (a === "next-page" && page + 1 < doc.pages) props.onPage(page + 1);
+      else if (a === "prev-page" && page > 0) props.onPage(page - 1);
+      else if (a?.startsWith("tool-")) {
+        const tools: Record<string, Tool> = { "tool-move": "hand", "tool-pen": "pen", "tool-highlight": "highlight", "tool-note": "note", "tool-redact": "redact" };
+        setSettings((s) => ({ ...s, tool: tools[a] }));
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [page, doc.pages, props]);
+  }, [page, doc.pages, props, keymap]);
 
   return (
     <div className="ds-pageview">
@@ -269,10 +272,6 @@ const box = (r: RectPt) => ({ x: r[0], y: r[1], width: r[2] - r[0], height: r[3]
 function rectOf(p: [number, number][]): RectPt {
   const [a, b] = [p[0], p[p.length - 1]];
   return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
-}
-function isTyping(e: KeyboardEvent) {
-  const t = e.target as HTMLElement | null;
-  return !!t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable);
 }
 
 function loadPending(key: string): Markup[] {

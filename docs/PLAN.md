@@ -140,3 +140,28 @@ patches and copies our code in. The submodule itself stays clean.
 6. **Build time.** About 20 to 40 minutes per Android build. Free on a public
    repo.
 7. **AGPL.** This project cannot be contributed back to ArtCraft upstream.
+
+
+## Build log and decisions after the plan
+
+- **M0–M1** done: engine, safe saves, workspace with crash-safe undo, PDF
+  pages and markup, true redaction, OCR, optimize, slim APK (12–18 MB).
+- **M2/M3** done in Rust inside the APK (no Python): Word and PowerPoint
+  editing on the file's XML with untouched parts kept byte for byte.
+- **Merging two PowerPoint decks is not offered.** Copying slides with
+  their layouts, masters, themes and media between decks cannot be made
+  safe enough. "Open as PDF" + "Add PDF pages" combines decks reliably.
+- **Termux's LibreOffice has no Python UNO** (built with --disable-python),
+  so the helper keeps one listening LibreOffice running and hands each
+  conversion to it, instead of the UNO server first planned.
+- **On-canvas editing** for Word and PowerPoint: the helper draws the real
+  pages; tapping a line finds that text and opens it for editing. Text
+  changes go through the Rust engine, never through LibreOffice saving the
+  file.
+- **Equation OCR dropped** (Tesseract's equation model only runs on its old
+  engine and gives poor results). Arabic and other languages can be added.
+- **M1b** done: Share, Open with, drag from split screen, recent files.
+- **M4** done: PDF to editable Word, batch queue, shortcut editor.
+- **Not yet verified on the tablet**: everything Android-specific (file
+  picker, Share, drag-in, stylus, Termux start). No emulator was available
+  in the build machine; GitHub runners can host one for a CI smoke test.

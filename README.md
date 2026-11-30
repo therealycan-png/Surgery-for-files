@@ -15,24 +15,28 @@ See [docs/PLAN.md](docs/PLAN.md) for every design decision and
 
 ## Status
 
-Milestone **M0** (foundations). The app installs and opens on the Document
-Surgery screen, and the engine is in place, but the PDF tools are not wired
-to the UI yet. They arrive in M1. The screen says so; it never pretends.
+Everything in the plan is built. It has been tested here (engine tests,
+real LibreOffice round trips, the UI in a browser at tablet size, APK
+checks) but not yet on a tablet. See docs/PLAN.md for the list.
 
-| Part                          | State                                           |
-|-------------------------------|-------------------------------------------------|
-| `doc_core` engine (MuPDF)     | merge, split, reorder, delete, with checks      |
-| Safe save + crash journal     | done, tested                                    |
-| Phase-1 app (`surgery/app`)   | slim APK, engine + offline UI                   |
-| ArtCraft on Android           | compiles (4 patches), checked in CI for phase 2 |
-| Upstream sync                 | script + quarterly workflow                     |
-| Signed APK + draft releases   | workflow ready, needs your signing key          |
+| Part                               | What it does                                                         |
+|------------------------------------|----------------------------------------------------------------------|
+| PDF pages                          | merge, split, reorder, turn, delete, keep, add pages                 |
+| PDF markup                         | stylus pen, highlighter, notes, true redaction, palm ignored         |
+| PDF tools                          | OCR (make searchable), make smaller, text out, editable Word copy    |
+| Word                               | edit any paragraph/cell/header/footer, find & replace, templates, table rows, pictures |
+| PowerPoint                         | reorder/delete slides, speaker notes, find & replace, templates, pictures |
+| Page helper (Termux, optional)     | real pages of Word/PowerPoint, tap a line to edit, save as PDF, open as PDF |
+| Android                            | file picker, Share, Open with, drag from split screen, recent files  |
+| Safety                             | originals never written; every result checked; crash-safe undo       |
+| Upstream sync                      | quarterly workflow + script; ArtCraft phase-2 build checked in CI    |
 
 ## Layout
 
 ```
 upstream/            ArtCraft, pinned to a release tag (never edited)
-surgery/app/         the phase-1 Android app (React UI + src-tauri)
+surgery/app/         the Android app (React UI + src-tauri)
+surgery/termux-helper/  optional LibreOffice helper for Termux
 surgery/crates/      doc_core engine and the Tauri plugin
 surgery/frontend/    shared Document Surgery React workspace
 surgery/artcraft-android/  phase 2: ArtCraft's Android project and identity

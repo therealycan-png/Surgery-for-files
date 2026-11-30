@@ -24,6 +24,7 @@ Every Surgery for Files command. They read the files the user picks, work on pri
 - `allow-export-office-pdf`
 - `allow-office-to-pdf-document`
 - `allow-pdf-to-word`
+- `allow-preview-line-at`
 - `allow-helper-status`
 - `allow-helper-start`
 - `allow-take-incoming`
@@ -502,6 +503,32 @@ Enables the persist_access command without any pre-configured scope.
 <td>
 
 Denies the persist_access command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-preview-line-at`
+
+</td>
+<td>
+
+Enables the preview_line_at command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-preview-line-at`
+
+</td>
+<td>
+
+Denies the preview_line_at command without any pre-configured scope.
 
 </td>
 </tr>

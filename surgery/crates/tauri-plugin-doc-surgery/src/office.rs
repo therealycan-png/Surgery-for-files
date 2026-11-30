@@ -69,6 +69,19 @@ pub async fn office_preview<R: Runtime>(app: AppHandle<R>, id: String) -> Result
     .await
 }
 
+/// The line of text under a tap on a preview page (page points).
+#[tauri::command]
+pub async fn preview_line_at<R: Runtime>(app: AppHandle<R>, id: String, page: usize, x: f32, y: f32) -> Result<Option<String>, String> {
+    blocking(move || {
+        let pdf = lock(&app.state::<Shared<R>>())?.preview_path(&id).map_err(msg)?;
+        if !pdf.is_file() {
+            return Ok(None);
+        }
+        doc_core::pdf::render::line_at(&pdf, page, x, y).map_err(msg)
+    })
+    .await
+}
+
 /// "Save as PDF" for Word and PowerPoint documents.
 #[tauri::command]
 pub async fn export_office_pdf<R: Runtime>(app: AppHandle<R>, id: String, uri: String) -> Result<(), String> {

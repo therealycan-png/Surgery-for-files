@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use mupdf::pixmap::ImageFormat;
-use mupdf::{Colorspace, Document, Matrix};
+use mupdf::{Colorspace, Document, Matrix, TextPageFlags};
 use serde::Serialize;
 
 use crate::error::{Error, Result};
@@ -70,4 +70,36 @@ pub fn page_png(path: &Path, index: usize, width_px: u32) -> Result<Vec<u8>> {
     let mut png = Vec::new();
     pixmap.write_to(&mut png, ImageFormat::PNG)?;
     Ok(png)
+}
+
+/// The line of text at point (x, y) of page `index` (page points, top-left
+/// origin), or the nearest line within 12 points. Used to turn a tap on a
+/// Word or slide preview into "edit this text".
+pub fn line_at(path: &Path, index: usize, x: f32, y: f32) -> Result<Option<String>> {
+    let doc = Document::open(path)?;
+    let i = i32::try_from(index).map_err(|_| Error::Invalid("bad page".into()))?;
+    if i >= doc.page_count()? {
+        return Err(Error::Invalid(format!("page {} does not exist", index + 1)));
+    }
+    let tp = doc.load_page(i)?.to_text_page(TextPageFlags::empty())?;
+    let mut best: Option<(f32, String)> = None;
+    for block in tp.blocks() {
+        for line in block.lines() {
+            let b = line.bounds();
+            let dx = if x < b.x0 { b.x0 - x } else if x > b.x1 { x - b.x1 } else { 0.0 };
+            let dy = if y < b.y0 { b.y0 - y } else if y > b.y1 { y - b.y1 } else { 0.0 };
+            let d = dx.hypot(dy);
+            if d > 12.0 {
+                continue;
+            }
+            let text: String = line.chars().filter_map(|c| c.char()).collect();
+            if text.trim().is_empty() {
+                continue;
+            }
+            if best.as_ref().is_none_or(|(bd, _)| d < *bd) {
+                best = Some((d, text.trim().to_owned()));
+            }
+        }
+    }
+    Ok(best.map(|(_, t)| t))
 }

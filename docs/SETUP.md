@@ -50,8 +50,24 @@ issue.
 3. New builds appear as **draft** releases. Publish one on GitHub when you
    want it; Obtainium then offers the update.
 
-## 5. Later (M2): the Termux helper
+## 5. Optional: the page helper (Word and PowerPoint pages)
 
-Needed only for on-canvas Word and slide editing and Office-to-PDF export.
-Termux must come from F-Droid or its GitHub releases, not the Play Store.
-The installer and steps arrive with M2.
+Editing Word and PowerPoint text works without it. The helper adds the real
+pages (tap a line to edit it), "Save as PDF" and "Open as PDF".
+
+1. Install Termux from F-Droid or from its GitHub releases (not the Play
+   Store).
+2. Open Termux and run (about 1 GB, a few minutes):
+
+   ```
+   curl -fsSL https://raw.githubusercontent.com/therealycan-png/Surgery-for-files/HEAD/surgery/termux-helper/install.sh | bash
+   ```
+
+3. In Surgery for Files, tap **Start helper** and allow "run commands in
+   Termux" when Android asks. Tap Start helper again after allowing.
+
+Your own fonts: put .ttf or .otf files in **Documents/Surgery Fonts** (run
+`termux-setup-storage` in Termux once so it can see that folder).
+
+The helper only listens on the tablet itself (127.0.0.1), needs the app's
+secret token for every request, and stops after 10 idle minutes.
