@@ -1,6 +1,6 @@
 ## Default Permission
 
-Every Surgery for Files command. They read the files the user picks, work on private copies, and write only to new files the user creates.
+Every Surgery for Files command. They read the files the user picks, work on private copies, write only to new files the user creates, and talk only to the optional helper on this device (127.0.0.1).
 
 #### This default permission set includes the following:
 
@@ -16,6 +16,18 @@ Every Surgery for Files command. They read the files the user picks, work on pri
 - `allow-suggested-name`
 - `allow-export-document`
 - `allow-export-text`
+- `allow-office-items`
+- `allow-office-slides`
+- `allow-office-placeholders`
+- `allow-office-image`
+- `allow-office-preview`
+- `allow-export-office-pdf`
+- `allow-office-to-pdf-document`
+- `allow-pdf-to-word`
+- `allow-helper-status`
+- `allow-helper-start`
+- `allow-take-incoming`
+- `allow-persist-access`
 
 ## Permission Table
 
@@ -133,6 +145,32 @@ Denies the export_document command without any pre-configured scope.
 <tr>
 <td>
 
+`doc-surgery:allow-export-office-pdf`
+
+</td>
+<td>
+
+Enables the export_office_pdf command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-export-office-pdf`
+
+</td>
+<td>
+
+Denies the export_office_pdf command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `doc-surgery:allow-export-text`
 
 </td>
@@ -152,6 +190,58 @@ Enables the export_text command without any pre-configured scope.
 <td>
 
 Denies the export_text command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-helper-start`
+
+</td>
+<td>
+
+Enables the helper_start command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-helper-start`
+
+</td>
+<td>
+
+Denies the helper_start command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-helper-status`
+
+</td>
+<td>
+
+Enables the helper_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-helper-status`
+
+</td>
+<td>
+
+Denies the helper_status command without any pre-configured scope.
 
 </td>
 </tr>
@@ -185,6 +275,162 @@ Denies the list_documents command without any pre-configured scope.
 <tr>
 <td>
 
+`doc-surgery:allow-office-image`
+
+</td>
+<td>
+
+Enables the office_image command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-office-image`
+
+</td>
+<td>
+
+Denies the office_image command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-office-items`
+
+</td>
+<td>
+
+Enables the office_items command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-office-items`
+
+</td>
+<td>
+
+Denies the office_items command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-office-placeholders`
+
+</td>
+<td>
+
+Enables the office_placeholders command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-office-placeholders`
+
+</td>
+<td>
+
+Denies the office_placeholders command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-office-preview`
+
+</td>
+<td>
+
+Enables the office_preview command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-office-preview`
+
+</td>
+<td>
+
+Denies the office_preview command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-office-slides`
+
+</td>
+<td>
+
+Enables the office_slides command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-office-slides`
+
+</td>
+<td>
+
+Denies the office_slides command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-office-to-pdf-document`
+
+</td>
+<td>
+
+Enables the office_to_pdf_document command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-office-to-pdf-document`
+
+</td>
+<td>
+
+Denies the office_to_pdf_document command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `doc-surgery:allow-open-documents`
 
 </td>
@@ -204,6 +450,58 @@ Enables the open_documents command without any pre-configured scope.
 <td>
 
 Denies the open_documents command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-pdf-to-word`
+
+</td>
+<td>
+
+Enables the pdf_to_word command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-pdf-to-word`
+
+</td>
+<td>
+
+Denies the pdf_to_word command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-persist-access`
+
+</td>
+<td>
+
+Enables the persist_access command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-persist-access`
+
+</td>
+<td>
+
+Denies the persist_access command without any pre-configured scope.
 
 </td>
 </tr>
@@ -308,6 +606,32 @@ Enables the suggested_name command without any pre-configured scope.
 <td>
 
 Denies the suggested_name command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-take-incoming`
+
+</td>
+<td>
+
+Enables the take_incoming command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-take-incoming`
+
+</td>
+<td>
+
+Denies the take_incoming command without any pre-configured scope.
 
 </td>
 </tr>

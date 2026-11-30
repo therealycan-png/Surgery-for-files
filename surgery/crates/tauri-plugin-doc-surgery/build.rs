@@ -13,6 +13,18 @@ const COMMANDS: &[&str] = &[
     "suggested_name",
     "export_document",
     "export_text",
+    "office_items",
+    "office_slides",
+    "office_placeholders",
+    "office_image",
+    "office_preview",
+    "export_office_pdf",
+    "office_to_pdf_document",
+    "pdf_to_word",
+    "helper_status",
+    "helper_start",
+    "take_incoming",
+    "persist_access",
 ];
 
 fn main() {

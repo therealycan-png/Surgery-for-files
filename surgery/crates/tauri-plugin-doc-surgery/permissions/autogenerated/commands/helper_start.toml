@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-helper-start"
+description = "Enables the helper_start command without any pre-configured scope."
+commands.allow = ["helper_start"]
+
+[[permission]]
+identifier = "deny-helper-start"
+description = "Denies the helper_start command without any pre-configured scope."
+commands.deny = ["helper_start"]

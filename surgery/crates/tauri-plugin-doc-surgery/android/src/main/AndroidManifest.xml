@@ -1,3 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Lets the app start the optional LibreOffice helper inside Termux.
+         Android asks the user before granting it. -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+    <!-- Android 11+ only lets apps see packages they declare. -->
+    <queries>
+        <package android:name="com.termux" />
+    </queries>
 </manifest>

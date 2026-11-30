@@ -1,7 +1,7 @@
 "$schema" = "schemas/schema.json"
 
 [default]
-description = "Every Surgery for Files command. They read the files the user picks, work on private copies, and write only to new files the user creates."
+description = "Every Surgery for Files command. They read the files the user picks, work on private copies, write only to new files the user creates, and talk only to the optional helper on this device (127.0.0.1)."
 permissions = [
   "allow-engine-info",
   "allow-list-documents",
@@ -15,4 +15,16 @@ permissions = [
   "allow-suggested-name",
   "allow-export-document",
   "allow-export-text",
+  "allow-office-items",
+  "allow-office-slides",
+  "allow-office-placeholders",
+  "allow-office-image",
+  "allow-office-preview",
+  "allow-export-office-pdf",
+  "allow-office-to-pdf-document",
+  "allow-pdf-to-word",
+  "allow-helper-status",
+  "allow-helper-start",
+  "allow-take-incoming",
+  "allow-persist-access",
 ]

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-export-office-pdf"
+description = "Enables the export_office_pdf command without any pre-configured scope."
+commands.allow = ["export_office_pdf"]
+
+[[permission]]
+identifier = "deny-export-office-pdf"
+description = "Denies the export_office_pdf command without any pre-configured scope."
+commands.deny = ["export_office_pdf"]

@@ -343,6 +343,18 @@
           "markdownDescription": "Denies the export_document command without any pre-configured scope."
         },
         {
+          "description": "Enables the export_office_pdf command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-export-office-pdf",
+          "markdownDescription": "Enables the export_office_pdf command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the export_office_pdf command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-export-office-pdf",
+          "markdownDescription": "Denies the export_office_pdf command without any pre-configured scope."
+        },
+        {
           "description": "Enables the export_text command without any pre-configured scope.",
           "type": "string",
           "const": "allow-export-text",
@@ -353,6 +365,30 @@
           "type": "string",
           "const": "deny-export-text",
           "markdownDescription": "Denies the export_text command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the helper_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-helper-start",
+          "markdownDescription": "Enables the helper_start command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the helper_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-helper-start",
+          "markdownDescription": "Denies the helper_start command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the helper_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-helper-status",
+          "markdownDescription": "Enables the helper_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the helper_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-helper-status",
+          "markdownDescription": "Denies the helper_status command without any pre-configured scope."
         },
         {
           "description": "Enables the list_documents command without any pre-configured scope.",
@@ -367,6 +403,78 @@
           "markdownDescription": "Denies the list_documents command without any pre-configured scope."
         },
         {
+          "description": "Enables the office_image command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-office-image",
+          "markdownDescription": "Enables the office_image command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the office_image command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-office-image",
+          "markdownDescription": "Denies the office_image command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the office_items command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-office-items",
+          "markdownDescription": "Enables the office_items command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the office_items command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-office-items",
+          "markdownDescription": "Denies the office_items command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the office_placeholders command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-office-placeholders",
+          "markdownDescription": "Enables the office_placeholders command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the office_placeholders command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-office-placeholders",
+          "markdownDescription": "Denies the office_placeholders command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the office_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-office-preview",
+          "markdownDescription": "Enables the office_preview command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the office_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-office-preview",
+          "markdownDescription": "Denies the office_preview command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the office_slides command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-office-slides",
+          "markdownDescription": "Enables the office_slides command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the office_slides command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-office-slides",
+          "markdownDescription": "Denies the office_slides command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the office_to_pdf_document command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-office-to-pdf-document",
+          "markdownDescription": "Enables the office_to_pdf_document command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the office_to_pdf_document command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-office-to-pdf-document",
+          "markdownDescription": "Denies the office_to_pdf_document command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_documents command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-documents",
@@ -377,6 +485,30 @@
           "type": "string",
           "const": "deny-open-documents",
           "markdownDescription": "Denies the open_documents command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pdf_to_word command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pdf-to-word",
+          "markdownDescription": "Enables the pdf_to_word command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pdf_to_word command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pdf-to-word",
+          "markdownDescription": "Denies the pdf_to_word command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the persist_access command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-persist-access",
+          "markdownDescription": "Enables the persist_access command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the persist_access command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-persist-access",
+          "markdownDescription": "Denies the persist_access command without any pre-configured scope."
         },
         {
           "description": "Enables the redo command without any pre-configured scope.",
@@ -427,6 +559,18 @@
           "markdownDescription": "Denies the suggested_name command without any pre-configured scope."
         },
         {
+          "description": "Enables the take_incoming command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-take-incoming",
+          "markdownDescription": "Enables the take_incoming command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the take_incoming command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-take-incoming",
+          "markdownDescription": "Denies the take_incoming command without any pre-configured scope."
+        },
+        {
           "description": "Enables the undo command without any pre-configured scope.",
           "type": "string",
           "const": "allow-undo",
@@ -439,10 +583,10 @@
           "markdownDescription": "Denies the undo command without any pre-configured scope."
         },
         {
-          "description": "Every Surgery for Files command. They read the files the user picks, work on private copies, and write only to new files the user creates.\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-list-documents`\n- `allow-open-documents`\n- `allow-render-page`\n- `allow-apply-edit`\n- `allow-split-document`\n- `allow-undo`\n- `allow-redo`\n- `allow-close-document`\n- `allow-suggested-name`\n- `allow-export-document`\n- `allow-export-text`",
+          "description": "Every Surgery for Files command. They read the files the user picks, work on private copies, write only to new files the user creates, and talk only to the optional helper on this device (127.0.0.1).\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-list-documents`\n- `allow-open-documents`\n- `allow-render-page`\n- `allow-apply-edit`\n- `allow-split-document`\n- `allow-undo`\n- `allow-redo`\n- `allow-close-document`\n- `allow-suggested-name`\n- `allow-export-document`\n- `allow-export-text`\n- `allow-office-items`\n- `allow-office-slides`\n- `allow-office-placeholders`\n- `allow-office-image`\n- `allow-office-preview`\n- `allow-export-office-pdf`\n- `allow-office-to-pdf-document`\n- `allow-pdf-to-word`\n- `allow-helper-status`\n- `allow-helper-start`\n- `allow-take-incoming`\n- `allow-persist-access`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Every Surgery for Files command. They read the files the user picks, work on private copies, and write only to new files the user creates.\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-list-documents`\n- `allow-open-documents`\n- `allow-render-page`\n- `allow-apply-edit`\n- `allow-split-document`\n- `allow-undo`\n- `allow-redo`\n- `allow-close-document`\n- `allow-suggested-name`\n- `allow-export-document`\n- `allow-export-text`"
+          "markdownDescription": "Every Surgery for Files command. They read the files the user picks, work on private copies, write only to new files the user creates, and talk only to the optional helper on this device (127.0.0.1).\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-list-documents`\n- `allow-open-documents`\n- `allow-render-page`\n- `allow-apply-edit`\n- `allow-split-document`\n- `allow-undo`\n- `allow-redo`\n- `allow-close-document`\n- `allow-suggested-name`\n- `allow-export-document`\n- `allow-export-text`\n- `allow-office-items`\n- `allow-office-slides`\n- `allow-office-placeholders`\n- `allow-office-image`\n- `allow-office-preview`\n- `allow-export-office-pdf`\n- `allow-office-to-pdf-document`\n- `allow-pdf-to-word`\n- `allow-helper-status`\n- `allow-helper-start`\n- `allow-take-incoming`\n- `allow-persist-access`"
         }
       ]
     }

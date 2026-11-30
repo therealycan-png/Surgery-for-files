@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-persist-access"
+description = "Enables the persist_access command without any pre-configured scope."
+commands.allow = ["persist_access"]
+
+[[permission]]
+identifier = "deny-persist-access"
+description = "Denies the persist_access command without any pre-configured scope."
+commands.deny = ["persist_access"]

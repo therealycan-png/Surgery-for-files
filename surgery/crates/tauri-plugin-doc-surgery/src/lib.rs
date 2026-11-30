@@ -14,12 +14,16 @@
 // is released before the state it borrows from (edition-2021 drop order).
 #![allow(clippy::let_and_return)]
 
+mod helper;
+mod office;
+
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use doc_core::safe_save::edited_name;
-use doc_core::workspace::{self, DocInfo, Edit, EditOutcome, Workspace};
+use doc_core::ooxml::OfficeEdit;
+use doc_core::workspace::{self, DocInfo, DocKind, Edit, EditOutcome, Workspace};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::ipc::Response;
@@ -33,7 +37,7 @@ const TESSDATA_RESOURCE: &str = "tessdata/eng.traineddata";
 /// Widest preview the UI may ask for.
 const MAX_PREVIEW_PX: u32 = 3000;
 
-struct Shared<R: Runtime> {
+pub(crate) struct Shared<R: Runtime> {
     ws: Mutex<Workspace>,
     #[cfg(target_os = "android")]
     android: tauri::plugin::PluginHandle<R>,
@@ -58,6 +62,18 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             suggested_name,
             export_document,
             export_text,
+            office::office_items,
+            office::office_slides,
+            office::office_placeholders,
+            office::office_image,
+            office::office_preview,
+            office::export_office_pdf,
+            office::office_to_pdf_document,
+            office::pdf_to_word,
+            helper::helper_status,
+            helper::helper_start,
+            take_incoming,
+            persist_access,
         ])
         .setup(|app, _api| {
             let root = app.path().app_data_dir()?.join("workspace");
@@ -87,8 +103,8 @@ struct EngineInfo {
 fn engine_info() -> EngineInfo {
     EngineInfo {
         engine: "MuPDF",
-        features: &["pdf-pages", "markup", "redaction", "ocr", "optimize", "text"],
-        milestone: "M1",
+        features: &["pdf-pages", "markup", "redaction", "ocr", "optimize", "text", "docx", "pptx", "helper"],
+        milestone: "M2",
     }
 }
 
@@ -118,6 +134,50 @@ async fn open_documents<R: Runtime>(app: AppHandle<R>, uris: Vec<String>) -> Res
     .await
 }
 
+/// Files handed to the app by Share, Open with or drag-and-drop, waiting
+/// to be opened. The UI calls this at start and whenever it is told new
+/// files arrived.
+#[tauri::command]
+fn take_incoming<R: Runtime>(_app: AppHandle<R>) -> Result<Vec<String>, String> {
+    #[cfg(target_os = "android")]
+    {
+        #[derive(Deserialize)]
+        struct Incoming {
+            uris: Vec<String>,
+        }
+        let state = _app.state::<Shared<R>>();
+        let r: Incoming = state.android.run_mobile_plugin("takeIncoming", ()).map_err(|e| e.to_string())?;
+        Ok(r.uris)
+    }
+    #[cfg(not(target_os = "android"))]
+    Ok(Vec::new())
+}
+
+/// Asks Android to keep read access to a picked file for Recent files.
+/// Returns whether it was granted (not every source allows it).
+#[tauri::command]
+fn persist_access<R: Runtime>(_app: AppHandle<R>, uri: String) -> Result<bool, String> {
+    #[cfg(target_os = "android")]
+    {
+        #[derive(Serialize)]
+        struct Args<'a> {
+            uri: &'a str,
+        }
+        #[derive(Deserialize)]
+        struct Kept {
+            kept: bool,
+        }
+        let state = _app.state::<Shared<R>>();
+        let r: Kept = state.android.run_mobile_plugin("persistAccess", Args { uri: &uri }).map_err(|e| e.to_string())?;
+        Ok(r.kept)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = uri;
+        Ok(true)
+    }
+}
+
 /// A page preview as PNG bytes (sent raw, not as JSON, to keep it fast).
 #[tauri::command]
 async fn render_page<R: Runtime>(
@@ -127,7 +187,21 @@ async fn render_page<R: Runtime>(
     width: u32,
 ) -> Result<Response, String> {
     blocking(move || {
-        let path = lock(&app.state::<Shared<R>>())?.current_path(&id).map_err(msg)?;
+        let state = app.state::<Shared<R>>();
+        let path = {
+            let ws = lock(&state)?;
+            match ws.kind(&id).map_err(msg)? {
+                DocKind::Pdf => ws.current_path(&id).map_err(msg)?,
+                // Word and PowerPoint pages come from the helper's PDF preview.
+                _ => {
+                    let p = ws.preview_path(&id).map_err(msg)?;
+                    if !p.is_file() {
+                        return Err("start the helper to see the pages of this document".into());
+                    }
+                    p
+                }
+            }
+        };
         let png = doc_core::pdf::render::page_png(&path, page, width.clamp(16, MAX_PREVIEW_PX)).map_err(msg)?;
         Ok(Response::new(png))
     })
@@ -139,6 +213,26 @@ async fn render_page<R: Runtime>(
 async fn apply_edit<R: Runtime>(app: AppHandle<R>, id: String, edit: Edit) -> Result<EditOutcome, String> {
     blocking(move || {
         let state = app.state::<Shared<R>>();
+        // A picture picked with the file picker is copied in first.
+        let edit = match edit {
+            Edit::Office { edit: OfficeEdit::ReplaceImage { item, image } } => {
+                let uri = image.to_string_lossy().into_owned();
+                let name = display_name(&app, &state, &uri).to_ascii_lowercase();
+                let ext = match name.rsplit_once('.').map(|(_, e)| e) {
+                    Some("png") => "png",
+                    Some("jpg" | "jpeg") => "jpg",
+                    _ => return Err("pick a PNG or JPEG picture".into()),
+                };
+                let staging = lock(&state)?.staging_dir();
+                std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+                let tmp = tempfile::Builder::new().suffix(&format!(".{ext}")).tempfile_in(&staging).map_err(|e| e.to_string())?;
+                let mut src = open_read(&app, &uri)?;
+                std::io::copy(&mut src, &mut tmp.as_file()).map_err(|e| e.to_string())?;
+                let (_, kept) = tmp.keep().map_err(|e| e.to_string())?;
+                Edit::Office { edit: OfficeEdit::ReplaceImage { item, image: kept } }
+            }
+            other => other,
+        };
         let tessdata = match edit {
             Edit::Ocr => Some(ensure_tessdata(&app)?),
             _ => None,
@@ -201,9 +295,17 @@ fn close_document<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), Strin
 #[tauri::command]
 fn suggested_name<R: Runtime>(app: AppHandle<R>, id: String, ext: String) -> Result<String, String> {
     let state = app.state::<Shared<R>>();
-    let name = lock(&state)?.name(&id).map_err(msg)?;
+    let (name, kind) = {
+        let ws = lock(&state)?;
+        (ws.name(&id).map_err(msg)?, ws.kind(&id).map_err(msg)?)
+    };
     let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s);
-    let ext = if ext == "txt" { "txt" } else { "pdf" };
+    // "doc" means the document's own kind (pdf, docx or pptx).
+    let ext = match ext.as_str() {
+        "txt" => "txt",
+        "pdf" => "pdf",
+        _ => kind.ext(),
+    };
     Ok(edited_name(&format!("{stem}.{ext}"), &chrono::Local::now()))
 }
 
@@ -224,7 +326,10 @@ async fn export_document<R: Runtime>(app: AppHandle<R>, id: String, uri: String)
 async fn export_text<R: Runtime>(app: AppHandle<R>, id: String, uri: String) -> Result<(), String> {
     blocking(move || {
         let path = lock(&app.state::<Shared<R>>())?.current_path(&id).map_err(msg)?;
-        let text = doc_core::pdf::extract_text(&path).map_err(msg)?;
+        let text = match doc_core::workspace::DocKind::detect(&path) {
+            Some(DocKind::Pdf) => doc_core::pdf::extract_text(&path).map_err(msg)?,
+            _ => doc_core::ooxml::plain_text(&path).map_err(msg)?,
+        };
         write_and_check(&app, &uri, text.as_bytes())
     })
     .await
@@ -232,7 +337,7 @@ async fn export_text<R: Runtime>(app: AppHandle<R>, id: String, uri: String) -> 
 
 // ---- helpers ----
 
-fn write_and_check<R: Runtime>(app: &AppHandle<R>, uri: &str, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_and_check<R: Runtime>(app: &AppHandle<R>, uri: &str, bytes: &[u8]) -> Result<(), String> {
     let target = parse_target(uri)?;
     {
         let mut opts = OpenOptions::new();
@@ -317,16 +422,16 @@ fn ensure_tessdata<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn lock<'a, R: Runtime>(state: &'a Shared<R>) -> Result<std::sync::MutexGuard<'a, Workspace>, String> {
+pub(crate) fn lock<'a, R: Runtime>(state: &'a Shared<R>) -> Result<std::sync::MutexGuard<'a, Workspace>, String> {
     // A panic in another command must not lock the user out of their documents.
     Ok(state.ws.lock().unwrap_or_else(|p| p.into_inner()))
 }
 
-fn msg(e: doc_core::Error) -> String {
+pub(crate) fn msg(e: doc_core::Error) -> String {
     e.to_string()
 }
 
-async fn blocking<T, F>(job: F) -> Result<T, String>
+pub(crate) async fn blocking<T, F>(job: F) -> Result<T, String>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,

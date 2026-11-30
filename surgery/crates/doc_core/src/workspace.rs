@@ -238,6 +238,26 @@ impl Workspace {
         self.root.join("staging")
     }
 
+    /// Where the PDF preview of the document's CURRENT version lives (for
+    /// Word and PowerPoint, made by the helper). It may not exist yet.
+    pub fn preview_path(&self, id: &str) -> Result<PathBuf> {
+        let d = self.record(id)?;
+        Ok(self.root.join(&d.id).join(format!("preview-{}.pdf", d.stamps[d.current])))
+    }
+
+    /// Keeps only the current version's preview, to save space.
+    pub fn prune_previews(&self, id: &str) -> Result<()> {
+        let keep = self.preview_path(id)?;
+        for entry in fs::read_dir(self.root.join(id))?.flatten() {
+            let p = entry.path();
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if name.starts_with("preview-") && p != keep {
+                let _ = fs::remove_file(p);
+            }
+        }
+        Ok(())
+    }
+
     pub fn kind(&self, id: &str) -> Result<DocKind> {
         Ok(self.record(id)?.kind)
     }

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-office-image"
+description = "Enables the office_image command without any pre-configured scope."
+commands.allow = ["office_image"]
+
+[[permission]]
+identifier = "deny-office-image"
+description = "Denies the office_image command without any pre-configured scope."
+commands.deny = ["office_image"]

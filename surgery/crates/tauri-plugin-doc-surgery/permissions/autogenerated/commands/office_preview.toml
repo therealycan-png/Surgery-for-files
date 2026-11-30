@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-office-preview"
+description = "Enables the office_preview command without any pre-configured scope."
+commands.allow = ["office_preview"]
+
+[[permission]]
+identifier = "deny-office-preview"
+description = "Denies the office_preview command without any pre-configured scope."
+commands.deny = ["office_preview"]

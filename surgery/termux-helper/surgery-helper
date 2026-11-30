@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Surgery for Files helper: turns Word and PowerPoint files into PDFs with
+LibreOffice, for the app's page previews and "Save as PDF".
+
+Safety:
+- Listens only on 127.0.0.1 (this device), never on the network.
+- Every request must carry the token the app created when it started this
+  helper; anything else gets 401.
+- Files are converted in a private temp folder and deleted afterwards.
+- Stops by itself after a while with nothing to do (default 10 minutes).
+
+Speed: one LibreOffice is kept running in the background ("warm"), so each
+conversion skips LibreOffice's slow start.
+
+Usage (normally started by the app through Termux):
+    surgery-helper --token TOKEN [--port 47123] [--idle 600]
+"""
+
+import argparse
+import hmac
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+VERSION = "1"
+MAX_BODY = 500 * 1024 * 1024
+ALLOWED_IN = {"docx", "pptx", "doc", "ppt", "odt", "odp", "xlsx", "rtf", "txt"}
+STATE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "surgery-helper"
+PROFILE = STATE / "lo-profile"
+USER_FONTS = [
+    Path.home() / "storage" / "shared" / "Documents" / "Surgery Fonts",
+    Path.home() / "storage" / "shared" / "Surgery Fonts",
+]
+FONT_DIR = Path.home() / ".local" / "share" / "fonts" / "surgery-user"
+
+
+def soffice() -> str:
+    for name in ("soffice", "libreoffice"):
+        p = shutil.which(name)
+        if p:
+            return p
+    sys.exit("LibreOffice is not installed. Run the Surgery for Files installer in Termux first.")
+
+
+class Helper:
+    def __init__(self, token: str, idle: int):
+        self.token = token.encode()
+        self.idle = idle
+        self.last = time.monotonic()
+        self.lock = threading.Lock()  # one conversion at a time
+        self.bin = soffice()
+        self.profile_url = PROFILE.resolve().as_uri()
+        self.warm = None
+
+    def touch(self):
+        self.last = time.monotonic()
+
+    def start_warm(self):
+        """Keeps one LibreOffice running so conversions start fast."""
+        PROFILE.mkdir(parents=True, exist_ok=True)
+        self.warm = subprocess.Popen(
+            [self.bin, f"-env:UserInstallation={self.profile_url}", "--headless", "--invisible",
+             "--norestore", "--nologo", "--accept=pipe,name=surgerywarm;urp;"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+
+    def stop_warm(self):
+        if self.warm and self.warm.poll() is None:
+            self.warm.terminate()
+            try:
+                self.warm.wait(10)
+            except subprocess.TimeoutExpired:
+                self.warm.kill()
+
+    def convert(self, data: bytes, ext: str, to: str) -> bytes:
+        with self.lock, tempfile.TemporaryDirectory(dir=STATE) as tmp:
+            src = Path(tmp) / f"input.{ext}"
+            src.write_bytes(data)
+            out_dir = Path(tmp) / "out"
+            out_dir.mkdir()
+            if self.warm is None or self.warm.poll() is not None:
+                self.start_warm()
+                time.sleep(2)
+            subprocess.run(
+                [self.bin, f"-env:UserInstallation={self.profile_url}", "--headless", "--norestore",
+                 "--convert-to", to, "--outdir", str(out_dir), str(src)],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300, check=False,
+            )
+            result = out_dir / f"input.{to.split(':')[0]}"
+            # A delegated conversion may finish a moment after the call returns.
+            for _ in range(100):
+                if result.exists() and result.stat().st_size > 0:
+                    break
+                time.sleep(0.1)
+            if not result.exists():
+                raise RuntimeError("LibreOffice could not convert this file")
+            return result.read_bytes()
+
+
+def make_handler(helper: Helper):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "SurgeryHelper/" + VERSION
+
+        def log_message(self, *args):
+            pass  # no request logs: file names can be private
+
+        def reply(self, code, body=b"", kind="application/json"):
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def authorised(self) -> bool:
+            given = (self.headers.get("X-Surgery-Token") or "").encode()
+            if not hmac.compare_digest(given, helper.token):
+                self.reply(401, b'{"error":"bad token"}')
+                return False
+            helper.touch()
+            return True
+
+        def do_GET(self):
+            if urlparse(self.path).path != "/health" or not self.authorised():
+                return self.reply(404) if urlparse(self.path).path != "/health" else None
+            warm = helper.warm is not None and helper.warm.poll() is None
+            self.reply(200, json.dumps({"ok": True, "version": VERSION, "warm": warm}).encode())
+
+        def do_POST(self):
+            url = urlparse(self.path)
+            if url.path not in ("/convert", "/shutdown"):
+                return self.reply(404)
+            if not self.authorised():
+                return
+            if url.path == "/shutdown":
+                self.reply(200, b'{"ok":true}')
+                threading.Thread(target=shutdown, args=(helper, self.server), daemon=True).start()
+                return
+            q = parse_qs(url.query)
+            ext = (q.get("ext") or [""])[0].lower()
+            to = (q.get("to") or ["pdf"])[0].lower()
+            if ext not in ALLOWED_IN or to != "pdf":
+                return self.reply(400, b'{"error":"unsupported file type"}')
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0 or length > MAX_BODY:
+                return self.reply(413, b'{"error":"file too large"}')
+            data = self.rfile.read(length)
+            try:
+                pdf = helper.convert(data, ext, "pdf")
+            except Exception as e:  # report, never crash the helper
+                return self.reply(500, json.dumps({"error": str(e)}).encode())
+            self.reply(200, pdf, "application/pdf")
+
+    return Handler
+
+
+def shutdown(helper: Helper, server):
+    time.sleep(0.2)
+    helper.stop_warm()
+    server.shutdown()
+
+
+def install_user_fonts():
+    """Copies fonts from the shared 'Surgery Fonts' folder so LibreOffice uses them."""
+    found = False
+    for folder in USER_FONTS:
+        if folder.is_dir():
+            for f in folder.iterdir():
+                if f.suffix.lower() in (".ttf", ".otf", ".ttc"):
+                    FONT_DIR.mkdir(parents=True, exist_ok=True)
+                    target = FONT_DIR / f.name
+                    if not target.exists() or target.stat().st_size != f.stat().st_size:
+                        shutil.copy2(f, target)
+                        found = True
+    if found and shutil.which("fc-cache"):
+        subprocess.run(["fc-cache", "-f", str(FONT_DIR)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--token", required=True, help="secret the app uses to talk to this helper")
+    ap.add_argument("--port", type=int, default=47123)
+    ap.add_argument("--idle", type=int, default=600, help="seconds with nothing to do before stopping")
+    args = ap.parse_args()
+    if len(args.token) < 16:
+        sys.exit("the token must be at least 16 characters")
+    STATE.mkdir(parents=True, exist_ok=True)
+    install_user_fonts()
+    helper = Helper(args.token, args.idle)
+    helper.start_warm()
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(helper))
+
+    def watchdog():
+        while True:
+            time.sleep(15)
+            if time.monotonic() - helper.last > helper.idle and not helper.lock.locked():
+                shutdown(helper, server)
+                return
+
+    threading.Thread(target=watchdog, daemon=True).start()
+    print(f"Surgery for Files helper running on 127.0.0.1:{args.port}", flush=True)
+    try:
+        server.serve_forever()
+    finally:
+        helper.stop_warm()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-office-placeholders"
+description = "Enables the office_placeholders command without any pre-configured scope."
+commands.allow = ["office_placeholders"]
+
+[[permission]]
+identifier = "deny-office-placeholders"
+description = "Denies the office_placeholders command without any pre-configured scope."
+commands.deny = ["office_placeholders"]
