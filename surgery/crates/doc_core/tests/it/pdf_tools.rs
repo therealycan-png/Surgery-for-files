@@ -88,3 +88,23 @@ fn tools_never_change_the_original() {
     pdf::render::page_png(&src, 0, 200).unwrap();
     assert_eq!(file_hash(&src), before);
 }
+
+#[test]
+fn a_pdf_becomes_an_editable_word_file_with_its_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = pdf_with_pages(
+        dir.path(),
+        "s.pdf",
+        &["Quarterly report", "Second page text"],
+    );
+    let out = pdf::to_docx(&src, &dir.path().join("staging")).unwrap();
+    assert_eq!(
+        doc_core::ooxml::kind(out.path()),
+        Some(doc_core::ooxml::Kind::Docx)
+    );
+    let text = doc_core::ooxml::plain_text(out.path()).unwrap();
+    assert!(
+        text.contains("Quarterly report") && text.contains("Second page text"),
+        "{text}"
+    );
+}

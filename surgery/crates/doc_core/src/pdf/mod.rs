@@ -87,6 +87,63 @@ pub fn extract_text(path: &Path) -> Result<String> {
     Ok(out)
 }
 
+/// Makes an editable Word copy of a PDF (MuPDF's DOCX writer). Layout is
+/// approximate: text, paragraphs and pictures come across; exact positions
+/// may not. The check makes sure the result opens as a Word file and holds
+/// the PDF's words.
+pub fn to_docx(input: &Path, staging: &Path) -> Result<VerifiedOutput> {
+    let mut source_words: Vec<String> = Vec::new();
+    {
+        let doc = Document::open(input)?;
+        for i in 0..doc.page_count()? {
+            let text = doc.load_page(i)?.text(TextExtractOptions::default())?;
+            source_words.extend(
+                text.split_whitespace()
+                    .filter(|w| w.chars().any(char::is_alphanumeric))
+                    .map(str::to_owned),
+            );
+        }
+    }
+    write_verified(
+        staging,
+        ".docx",
+        |out| {
+            let doc = Document::open(input)?;
+            let out = out
+                .to_str()
+                .ok_or_else(|| Error::Invalid("the temp path is not valid UTF-8".into()))?;
+            let mut writer = mupdf::DocumentWriter::new(out, "docx", "")?;
+            for i in 0..doc.page_count()? {
+                let page = doc.load_page(i)?;
+                let device = writer.begin_page(page.bounds()?)?;
+                page.run(&device, &mupdf::Matrix::IDENTITY)?;
+                writer.end_page(device)?;
+            }
+            drop(writer);
+            Ok(())
+        },
+        |out| {
+            if crate::ooxml::kind(out) != Some(crate::ooxml::Kind::Docx) {
+                return Err(Error::Verify(
+                    "the Word copy does not open as a Word file".into(),
+                ));
+            }
+            let text = crate::ooxml::plain_text(out).map_err(|e| Error::Verify(e.to_string()))?;
+            let missing = source_words
+                .iter()
+                .filter(|w| !text.contains(w.as_str()))
+                .count();
+            if !source_words.is_empty() && missing * 5 > source_words.len() {
+                return Err(Error::Verify(format!(
+                    "the Word copy lost {missing} of {} words",
+                    source_words.len()
+                )));
+            }
+            Ok(())
+        },
+    )
+}
+
 /// Turns `pages` by `degrees` (a multiple of 90; positive is clockwise).
 pub fn rotate(
     input: &Path,

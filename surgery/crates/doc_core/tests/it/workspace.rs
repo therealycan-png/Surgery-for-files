@@ -256,3 +256,59 @@ fn split_results_become_new_documents_and_close_cleans_up() {
     assert!(!root.join(&docs[0].id).exists());
     assert_eq!(ws.documents().unwrap().len(), 2);
 }
+
+#[test]
+fn word_and_powerpoint_documents_work_through_the_workspace() {
+    use doc_core::ooxml::OfficeEdit;
+    use doc_core::workspace::DocKind;
+    let dir = tempfile::tempdir().unwrap();
+    let mut ws = Workspace::open(&dir.path().join("ws"), None).unwrap();
+    // Named .pdf on purpose: the kind comes from the content, not the name.
+    let w = ws
+        .import(
+            "letter.pdf",
+            fs::File::open(crate::office_fixtures::docx(dir.path())).unwrap(),
+        )
+        .unwrap();
+    let p = ws
+        .import(
+            "deck.pptx",
+            fs::File::open(crate::office_fixtures::pptx(dir.path())).unwrap(),
+        )
+        .unwrap();
+    assert_eq!((w.kind, w.pages), (DocKind::Docx, 0));
+    assert_eq!((p.kind, p.pages), (DocKind::Pptx, 3));
+    let out = edit(
+        &mut ws,
+        &p.id,
+        Edit::Office {
+            edit: OfficeEdit::Slides { order: vec![1] },
+        },
+    )
+    .unwrap();
+    assert_eq!(out.doc.pages, 1);
+    assert!(ws.current_path(&p.id).unwrap().extension().unwrap() == "pptx");
+    assert!(edit(
+        &mut ws,
+        &w.id,
+        Edit::Rotate {
+            pages: vec![0],
+            degrees: 90
+        }
+    )
+    .is_err());
+    let none = edit(
+        &mut ws,
+        &w.id,
+        Edit::Office {
+            edit: OfficeEdit::Replace {
+                find: "zzz".into(),
+                with: "y".into(),
+                match_case: true,
+            },
+        },
+    )
+    .unwrap();
+    assert!(!none.doc.can_undo && none.message.unwrap().contains("not found"));
+    assert_eq!(ws.undo(&p.id).unwrap().pages, 3);
+}

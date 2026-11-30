@@ -9,6 +9,7 @@
 
 pub mod error;
 pub mod journal;
+pub mod ooxml;
 pub mod pdf;
 pub mod safe_save;
 pub mod workspace;

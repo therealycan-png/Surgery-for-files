@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
+use crate::ooxml::{self, OfficeEdit};
 use crate::pdf::markup::Markup;
 use crate::pdf::ocr::{self, OcrSummary};
 use crate::pdf::render::{page_sizes, PageSize};
@@ -55,6 +56,41 @@ pub enum Edit {
     },
     Optimize,
     Ocr,
+    /// Word or PowerPoint edit.
+    Office {
+        edit: OfficeEdit,
+    },
+}
+
+/// What kind of document an entry is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DocKind {
+    #[default]
+    Pdf,
+    Docx,
+    Pptx,
+}
+
+impl DocKind {
+    pub fn ext(self) -> &'static str {
+        match self {
+            Self::Pdf => "pdf",
+            Self::Docx => "docx",
+            Self::Pptx => "pptx",
+        }
+    }
+
+    /// Detects the kind from the file's content (not its name).
+    pub fn detect(path: &Path) -> Option<Self> {
+        if pdf::page_count(path).is_ok() {
+            return Some(Self::Pdf);
+        }
+        match ooxml::kind(path)? {
+            ooxml::Kind::Docx => Some(Self::Docx),
+            ooxml::Kind::Pptx => Some(Self::Pptx),
+        }
+    }
 }
 
 /// What the UI needs to show a document.
@@ -62,6 +98,8 @@ pub enum Edit {
 pub struct DocInfo {
     pub id: String,
     pub name: String,
+    pub kind: DocKind,
+    /// PDF pages or PowerPoint slides; 0 for Word.
     pub pages: usize,
     pub sizes: Vec<PageSize>,
     /// Changes every edit, undo and redo: the UI's cache key for previews.
@@ -89,6 +127,8 @@ struct State {
 struct DocRecord {
     id: String,
     name: String,
+    #[serde(default)]
+    kind: DocKind,
     /// File names inside the document's folder, oldest first.
     versions: Vec<String>,
     /// Version stamps, parallel to `versions`.
@@ -152,25 +192,33 @@ impl Workspace {
         let id = self.new_id();
         let dir = self.root.join(&id);
         fs::create_dir_all(&dir)?;
-        let file = "v0.pdf".to_owned();
-        let path = dir.join(&file);
-        let result = (|| -> Result<()> {
-            let mut out = fs::File::create(&path)?;
+        let incoming = dir.join("incoming");
+        let result = (|| -> Result<(DocKind, String)> {
+            let mut out = fs::File::create(&incoming)?;
             std::io::copy(&mut src, &mut out)?;
             out.sync_all()?;
-            // Refuse anything MuPDF cannot open as a PDF, now, with a clear message.
-            pdf::page_count(&path)
-                .map_err(|_| Error::Invalid(format!("'{name}' is not a PDF this app can open")))?;
-            Ok(())
+            // Decide by content; refuse anything else now, with a clear message.
+            let kind = DocKind::detect(&incoming).ok_or_else(|| {
+                Error::Invalid(format!(
+                    "'{name}' is not a PDF, Word or PowerPoint file this app can open"
+                ))
+            })?;
+            let file = format!("v0.{}", kind.ext());
+            fs::rename(&incoming, dir.join(&file))?;
+            Ok((kind, file))
         })();
-        if let Err(e) = result {
-            let _ = fs::remove_dir_all(&dir);
-            return Err(e);
-        }
+        let (kind, file) = match result {
+            Ok(v) => v,
+            Err(e) => {
+                let _ = fs::remove_dir_all(&dir);
+                return Err(e);
+            }
+        };
         let stamp = self.new_stamp();
         self.state.docs.push(DocRecord {
             id: id.clone(),
             name: clean_name(name),
+            kind,
             versions: vec![file],
             stamps: vec![stamp],
             current: 0,
@@ -190,6 +238,10 @@ impl Workspace {
         self.root.join("staging")
     }
 
+    pub fn kind(&self, id: &str) -> Result<DocKind> {
+        Ok(self.record(id)?.kind)
+    }
+
     pub fn name(&self, id: &str) -> Result<String> {
         Ok(self.record(id)?.name.clone())
     }
@@ -202,6 +254,18 @@ impl Workspace {
             ));
         }
         let input = self.current_path(id)?;
+        let kind = self.record(id)?.kind;
+        match (kind, edit) {
+            (DocKind::Pdf, Edit::Office { .. }) => {
+                return Err(Error::Invalid(
+                    "that tool works on Word and PowerPoint files".into(),
+                ))
+            }
+            (DocKind::Docx | DocKind::Pptx, e) if !matches!(e, Edit::Office { .. }) => {
+                return Err(Error::Invalid("that tool works on PDFs".into()))
+            }
+            _ => {}
+        }
         let others = match edit {
             Edit::Append { others } => {
                 if others.is_empty() {
@@ -260,6 +324,7 @@ impl Workspace {
             self.state.docs.push(DocRecord {
                 id: id.clone(),
                 name: format!("{stem} (part {}){ext}", i + 1),
+                kind: DocKind::Pdf,
                 versions: vec![file],
                 stamps: vec![stamp],
                 current: 0,
@@ -268,6 +333,32 @@ impl Workspace {
         }
         self.save_state()?;
         infos.iter().map(|id| self.document(id)).collect()
+    }
+
+    /// Adds a converted result (for example the Word copy of a PDF) as a new
+    /// document named `name`.
+    pub fn add_converted(
+        &mut self,
+        name: &str,
+        kind: DocKind,
+        output: VerifiedOutput,
+    ) -> Result<DocInfo> {
+        let id = self.new_id();
+        let dir = self.root.join(&id);
+        fs::create_dir_all(&dir)?;
+        let saved = output.persist_new(&dir, &format!("v0.{}", kind.ext()), &[])?;
+        let file = file_name(&saved)?;
+        let stamp = self.new_stamp();
+        self.state.docs.push(DocRecord {
+            id: id.clone(),
+            name: clean_name(name),
+            kind,
+            versions: vec![file],
+            stamps: vec![stamp],
+            current: 0,
+        });
+        self.save_state()?;
+        self.document(&id)
     }
 
     pub fn undo(&mut self, id: &str) -> Result<DocInfo> {
@@ -313,7 +404,8 @@ impl Workspace {
     fn push_version(&mut self, id: &str, output: VerifiedOutput) -> Result<()> {
         let dir = self.root.join(id);
         let stamp = self.new_stamp();
-        let saved = output.persist_new(&dir, &format!("v{stamp}.pdf"), &[])?;
+        let ext = self.record(id)?.kind.ext();
+        let saved = output.persist_new(&dir, &format!("v{stamp}.{ext}"), &[])?;
         let file = file_name(&saved)?;
         let root = self.root.clone();
         let d = self.record_mut(id)?;
@@ -335,11 +427,19 @@ impl Workspace {
 
     fn info(&self, d: &DocRecord) -> Result<DocInfo> {
         let path = self.root.join(&d.id).join(&d.versions[d.current]);
-        let sizes = page_sizes(&path)?;
+        let (pages, sizes) = match d.kind {
+            DocKind::Pdf => {
+                let sizes = page_sizes(&path)?;
+                (sizes.len(), sizes)
+            }
+            DocKind::Pptx => (ooxml::slides(&path)?.len(), Vec::new()),
+            DocKind::Docx => (0, Vec::new()),
+        };
         Ok(DocInfo {
             id: d.id.clone(),
             name: d.name.clone(),
-            pages: sizes.len(),
+            kind: d.kind,
+            pages,
             sizes,
             version: d.stamps[d.current],
             can_undo: d.current > 0,
@@ -426,6 +526,9 @@ pub fn run(job: &Job, edit: &Edit) -> Result<(Option<VerifiedOutput>, Option<Str
                 ),
             ),
         },
+        Edit::Office { edit } => {
+            ooxml::apply(input, edit, staging).map(|(out, msg)| (out, Some(msg)))?
+        }
         Edit::Ocr => {
             let tessdata = job
                 .tessdata
