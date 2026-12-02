@@ -43,6 +43,8 @@ private val ACCEPTED_TYPES = setOf(
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "image/jpeg",
+    "image/png",
     "application/octet-stream"
 )
 

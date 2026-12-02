@@ -17,6 +17,7 @@ use crate::safe_save::{write_verified, VerifiedOutput};
 
 pub mod markup;
 pub mod ocr;
+pub mod picture;
 pub mod render;
 
 /// Identifies a page by its size and text, so a check can tell whether an

@@ -24,6 +24,7 @@ function info(d: Doc) {
     version: d.stamp,
     can_undo: d.current > 0,
     can_redo: d.current + 1 < d.versions.length,
+    picture: false,
   };
 }
 

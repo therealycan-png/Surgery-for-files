@@ -24,6 +24,7 @@ checks) but not yet on a tablet. See docs/PLAN.md for the list.
 | PDF pages                          | merge, split, reorder, turn, delete, keep, add pages                 |
 | PDF markup                         | stylus pen, highlighter, notes, true redaction, palm ignored         |
 | PDF tools                          | OCR (make searchable), make smaller, text out, editable Word copy    |
+| Pictures                           | JPG/PNG open as PDF pages; stitch photos and screenshots into one PDF, with other PDFs too |
 | Word                               | edit any paragraph/cell/header/footer, find & replace, templates, table rows, pictures |
 | PowerPoint                         | reorder/delete slides, speaker notes, find & replace, templates, pictures |
 | Page helper (Termux, optional)     | real pages of Word/PowerPoint, tap a line to edit, save as PDF, open as PDF |

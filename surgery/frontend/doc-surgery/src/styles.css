@@ -97,6 +97,7 @@
 .ds-home h1 { font-size: 2rem; }
 .ds-home p { max-width: 36rem; color: var(--ds-muted); }
 .ds-home .ds-btn { min-height: 56px; padding: 0 28px; font-size: 1.1rem; }
+.ds-home-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
 .ds-small { font-size: 0.9rem; }
 
 /* Page grid */

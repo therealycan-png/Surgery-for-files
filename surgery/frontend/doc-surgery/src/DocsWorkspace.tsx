@@ -57,11 +57,38 @@ export function DocsWorkspace() {
     setView({ kind: "grid" });
   }, []);
 
+  /** Puts the pages of `docs` after the first one's, in order, and keeps only
+   *  the result open. Used for pictures, which were just opened for this. */
+  const stitch = useCallback(
+    async (docs: DocInfo[]): Promise<DocInfo | undefined> => {
+      const [first, ...rest] = docs;
+      if (!first) return undefined;
+      if (!rest.length) return first;
+      const out = await run(`Stitching ${docs.length} pictures…`, () =>
+        api.applyEdit(first.id, { op: "append", others: rest.map((d) => d.id) }),
+      );
+      await Promise.all(rest.map((d) => api.closeDocument(d.id).catch(() => {})));
+      if (!out) {
+        await api.closeDocument(first.id).catch(() => {});
+        return undefined;
+      }
+      toasts.push(`Stitched ${docs.length} pictures into one PDF. To change the order, select a page and tap Move earlier or Move later. Then Save.`);
+      return out.doc;
+    },
+    [run, toasts],
+  );
+
   const openFrom = useCallback(
     async (uris: string[]) => {
       if (!uris.length) return;
-      const opened = await run(uris.length > 1 ? `Opening ${uris.length} files…` : "Opening…", () => api.openUris(uris));
+      let opened = await run(uris.length > 1 ? `Opening ${uris.length} files…` : "Opening…", () => api.openUris(uris));
       if (!opened) return;
+      // Several pictures shared or dropped in together become one PDF.
+      if (opened.length > 1 && opened.every((d) => d.picture)) {
+        const one = await stitch(opened);
+        if (one) addDocs([one]);
+        return;
+      }
       addDocs(opened);
       // Remember them for Recent files (if Android lets us reopen them later).
       opened.forEach(async (d, i) => {
@@ -70,7 +97,7 @@ export function DocsWorkspace() {
         rememberRecent({ uri, name: d.name, kind: d.kind, at: Date.now(), kept });
       });
     },
-    [run, addDocs],
+    [run, addDocs, stitch],
   );
 
   // Restore documents from last time; pick up files shared to the app.
@@ -88,6 +115,16 @@ export function DocsWorkspace() {
   }, []);
 
   const open = async () => openFrom(await api.pickDocuments().catch((e) => (toasts.push(String(e), "error"), [])));
+
+  const stitchPictures = async () => {
+    const uris = await api.pickPictures().catch((e) => (toasts.push(String(e), "error"), [] as string[]));
+    if (!uris.length) return;
+    const opened = await run(uris.length > 1 ? `Opening ${uris.length} pictures…` : "Opening…", () => api.openUris(uris));
+    if (!opened?.length) return;
+    const one = await stitch(opened);
+    if (one) addDocs([one]);
+    if (uris.length === 1) toasts.push("Opened as a one-page PDF. Use More tools > Add pages to add more.");
+  };
 
   const edit = async (e: Edit, done?: string) => {
     if (!active) return;
@@ -108,7 +145,7 @@ export function DocsWorkspace() {
     const pdfs = extra.filter((d) => d.kind === "pdf");
     const out = pdfs.length ? await run("Adding pages…", () => api.applyEdit(active.id, { op: "append", others: pdfs.map((d) => d.id) })) : undefined;
     await Promise.all(extra.map((d) => api.closeDocument(d.id).catch(() => {})));
-    if (pdfs.length < extra.length) toasts.push("Only PDFs can be added as pages. Open Word or PowerPoint files as PDF first.", "error");
+    if (pdfs.length < extra.length) toasts.push("Only PDFs and pictures can be added as pages. Open Word or PowerPoint files as PDF first.", "error");
     if (out) {
       replace(out.doc);
       toasts.push(`Added ${pdfs.reduce((n, d) => n + d.pages, 0)} pages at the end.`);
@@ -200,7 +237,7 @@ export function DocsWorkspace() {
             <div className="ds-menu" role="menu" onClick={() => setMenu(false)}>
               {active && isPdf && (
                 <>
-                  <MenuItem icon="plus" label="Add PDF pages at the end" onClick={appendPdfs} />
+                  <MenuItem icon="plus" label="Add pages at the end (PDFs or pictures)" onClick={appendPdfs} />
                   <MenuItem icon="scan" label="Make searchable (read scanned pages)" onClick={() => edit({ op: "ocr" })} />
                   <MenuItem icon="shrink" label="Make the file smaller (no quality loss)" onClick={() => edit({ op: "optimize" }, "The file is now smaller.")} />
                   <MenuItem icon="text" label="Make an editable Word copy" onClick={() => convert("Making a Word copy…", () => api.pdfToWord(active.id), "Opened an editable Word copy. Layout may differ a little from the PDF.")} />
@@ -219,6 +256,7 @@ export function DocsWorkspace() {
                 const ok = await run("Saving text…", () => api.saveText(active.id));
                 if (ok) toasts.push("Text saved as a new .txt file.");
               }} />}
+              <MenuItem icon="plus" label="Stitch pictures into one PDF" onClick={stitchPictures} />
               <MenuItem icon="pages" label="Batch: one change, many documents" onClick={() => setDialog("batch")} />
               <MenuItem icon="grip" label="Keyboard shortcuts" onClick={() => setDialog("keys")} />
             </div>
@@ -228,7 +266,7 @@ export function DocsWorkspace() {
       </header>
 
       <main className="ds-main">
-        {!active && <Home onOpen={open} onOpenUri={(u) => openFrom([u])} busy={!!busy} />}
+        {!active && <Home onOpen={open} onStitch={stitchPictures} onOpenUri={(u) => openFrom([u])} busy={!!busy} />}
         {active && isPdf && view.kind === "grid" && (
           <PageGrid doc={active} busy={!!busy} onOpenPage={(p) => setView({ kind: "page", page: p })}
             onEdit={edit} onSplitBefore={splitBefore} />
@@ -281,15 +319,18 @@ function MenuItem(props: { icon: string; label: string; onClick: () => void }) {
   );
 }
 
-function Home(props: { onOpen: () => void; onOpenUri: (uri: string) => void; busy: boolean }) {
+function Home(props: { onOpen: () => void; onStitch: () => void; onOpenUri: (uri: string) => void; busy: boolean }) {
   const helper = useHelper();
   return (
     <div className="ds-home-wrap">
       <section className="ds-home" aria-labelledby="ds-home-title">
         <h1 id="ds-home-title">Document Surgery</h1>
-        <p>Open PDFs, Word or PowerPoint files to rearrange pages, mark them up with the pen, black out private details for good, fill in templates, or edit any text and picture.</p>
-        <Button icon="open" label="Open files" tone="primary" onClick={props.onOpen} disabled={props.busy} />
-        <p className="ds-small">You can also Share files to this app or drag them in from split screen. Your original files are never changed: results are saved as new files.</p>
+        <p>Open PDFs, Word or PowerPoint files to rearrange pages, mark them up with the pen, black out private details for good, fill in templates, or edit any text and picture. Photos and screenshots (JPG, PNG) open as PDF pages.</p>
+        <div className="ds-home-actions">
+          <Button icon="open" label="Open files" tone="primary" onClick={props.onOpen} disabled={props.busy} />
+          <Button icon="plus" label="Stitch pictures into one PDF" onClick={props.onStitch} disabled={props.busy} />
+        </div>
+        <p className="ds-small">You can also Share files or several photos to this app, or drag them in from split screen. Your original files are never changed: results are saved as new files.</p>
       </section>
       <RecentList onOpen={props.onOpenUri} />
       {!helper.status?.running && (

@@ -165,3 +165,9 @@ patches and copies our code in. The submodule itself stays clean.
 - **Not yet verified on the tablet**: everything Android-specific (file
   picker, Share, drag-in, stylus, Termux start). No emulator was available
   in the build machine; GitHub runners can host one for a CI smoke test.
+- **Pictures (1.1.0)**: JPG and PNG open as one-page PDFs (A4 wide, height
+  follows the picture, phone rotation applied, JPG data copied without
+  re-compressing) and stitch with each other and with PDFs. Sharing several
+  photos to the app stitches them into one PDF. Pictures come in through
+  Share and the picker only, not "Open with", so the app never offers itself
+  as a photo viewer. HEIC and WebP are not supported (MuPDF cannot read them).

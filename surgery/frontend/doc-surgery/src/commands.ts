@@ -25,6 +25,8 @@ export interface DocInfo {
   version: number;
   can_undo: boolean;
   can_redo: boolean;
+  /** Made from a JPG or PNG picture when it was opened. */
+  picture: boolean;
 }
 
 export type Rgb = [number, number, number];
@@ -126,7 +128,8 @@ export async function onIncoming(cb: () => void): Promise<() => void> {
   }
 }
 
-const OPENABLE = [{ name: "PDF, Word, PowerPoint", extensions: ["pdf", "docx", "pptx"] }];
+const PICTURES = ["jpg", "jpeg", "png"];
+const OPENABLE = [{ name: "PDF, Word, PowerPoint, pictures", extensions: ["pdf", "docx", "pptx", ...PICTURES] }];
 
 /** Opens the system file picker; returns the picked locations (may be empty). */
 export async function pickDocuments(): Promise<string[]> {
@@ -135,9 +138,16 @@ export async function pickDocuments(): Promise<string[]> {
   return Array.isArray(picked) ? picked : [picked];
 }
 
+/** Picks one or more JPG or PNG pictures, in the order picked. */
+export async function pickPictures(): Promise<string[]> {
+  const picked = await pickFiles({ multiple: true, filters: [{ name: "Pictures", extensions: PICTURES }] });
+  if (!picked) return [];
+  return Array.isArray(picked) ? picked : [picked];
+}
+
 /** Picks one PNG or JPEG picture. */
 export async function pickPicture(): Promise<string | null> {
-  const picked = await pickFiles({ multiple: false, filters: [{ name: "Picture", extensions: ["png", "jpg", "jpeg"] }] });
+  const picked = await pickFiles({ multiple: false, filters: [{ name: "Picture", extensions: PICTURES }] });
   return typeof picked === "string" ? picked : null;
 }
 

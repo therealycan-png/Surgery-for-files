@@ -82,7 +82,11 @@ impl DocKind {
     }
 
     /// Detects the kind from the file's content (not its name).
+    /// Pictures are not a kind: they are turned into PDFs on import.
     pub fn detect(path: &Path) -> Option<Self> {
+        if pdf::picture::is_picture(path) {
+            return None;
+        }
         if pdf::page_count(path).is_ok() {
             return Some(Self::Pdf);
         }
@@ -106,6 +110,8 @@ pub struct DocInfo {
     pub version: u64,
     pub can_undo: bool,
     pub can_redo: bool,
+    /// Made from a JPG or PNG picture when it was opened.
+    pub picture: bool,
 }
 
 /// The result of an edit: the document, plus a sentence for the user when
@@ -134,6 +140,8 @@ struct DocRecord {
     /// Version stamps, parallel to `versions`.
     stamps: Vec<u64>,
     current: usize,
+    #[serde(default)]
+    picture: bool,
 }
 
 pub struct Workspace {
@@ -193,21 +201,33 @@ impl Workspace {
         let dir = self.root.join(&id);
         fs::create_dir_all(&dir)?;
         let incoming = dir.join("incoming");
-        let result = (|| -> Result<(DocKind, String)> {
+        let staging = self.staging_dir();
+        let result = (|| -> Result<(DocKind, String, String, bool)> {
             let mut out = fs::File::create(&incoming)?;
             std::io::copy(&mut src, &mut out)?;
             out.sync_all()?;
+            drop(out);
+            // A JPG or PNG becomes a one-page PDF, so it can be stitched
+            // with other pictures and PDFs.
+            if pdf::picture::is_picture(&incoming) {
+                fs::create_dir_all(&staging)?;
+                let pdf = pdf::picture::to_pdf(&incoming, &staging)?;
+                let saved = pdf.persist_new(&dir, "v0.pdf", &[])?;
+                fs::remove_file(&incoming)?;
+                let (stem, _) = split_ext(name);
+                return Ok((DocKind::Pdf, file_name(&saved)?, format!("{stem}.pdf"), true));
+            }
             // Decide by content; refuse anything else now, with a clear message.
             let kind = DocKind::detect(&incoming).ok_or_else(|| {
                 Error::Invalid(format!(
-                    "'{name}' is not a PDF, Word or PowerPoint file this app can open"
+                    "'{name}' is not a PDF, Word, PowerPoint, JPG or PNG file this app can open"
                 ))
             })?;
             let file = format!("v0.{}", kind.ext());
             fs::rename(&incoming, dir.join(&file))?;
-            Ok((kind, file))
+            Ok((kind, file, name.to_owned(), false))
         })();
-        let (kind, file) = match result {
+        let (kind, file, name, picture) = match result {
             Ok(v) => v,
             Err(e) => {
                 let _ = fs::remove_dir_all(&dir);
@@ -217,11 +237,12 @@ impl Workspace {
         let stamp = self.new_stamp();
         self.state.docs.push(DocRecord {
             id: id.clone(),
-            name: clean_name(name),
+            name: clean_name(&name),
             kind,
             versions: vec![file],
             stamps: vec![stamp],
             current: 0,
+            picture,
         });
         self.save_state()?;
         self.document(&id)
@@ -348,6 +369,7 @@ impl Workspace {
                 versions: vec![file],
                 stamps: vec![stamp],
                 current: 0,
+                picture: false,
             });
             infos.push(id);
         }
@@ -376,6 +398,7 @@ impl Workspace {
             versions: vec![file],
             stamps: vec![stamp],
             current: 0,
+            picture: false,
         });
         self.save_state()?;
         self.document(&id)
@@ -464,6 +487,7 @@ impl Workspace {
             version: d.stamps[d.current],
             can_undo: d.current > 0,
             can_redo: d.current + 1 < d.versions.len(),
+            picture: d.picture,
         })
     }
 
