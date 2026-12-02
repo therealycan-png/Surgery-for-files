@@ -4,7 +4,24 @@
 // there is no Tauri runtime.
 import { mockIPC } from "@tauri-apps/api/mocks";
 
-interface Page { label: string; rot: number; marks: number }
+interface TL { rect: [number, number, number, number]; ascent: number; text: string; size: number; color: [number, number, number]; family: "sans" | "serif" | "mono"; bold: boolean; italic: boolean; font: string }
+interface Page { label: string; rot: number; marks: number; texts?: TL[] }
+const CSSF = { sans: "Helvetica, Arial, sans-serif", serif: "'Times New Roman', serif", mono: "'Courier New', monospace" };
+const cssFont = (t: Omit<TL, "rect" | "text" | "font" | "ascent" | "color">, px: number) => `${t.italic ? "italic " : ""}${t.bold ? "bold " : ""}${px}px ${CSSF[t.family]}`;
+function line(text: string, x: number, base: number, style: Omit<TL, "rect" | "text" | "font" | "ascent">, ascent?: number): TL {
+  const g = document.createElement("canvas").getContext("2d")!;
+  g.font = cssFont(style, style.size);
+  const a = ascent ?? style.size * 0.9;
+  return { ...style, text, ascent: a, font: style.family === "serif" ? "Times-Roman" : style.bold ? "Helvetica-Bold" : "Helvetica",
+    rect: [x, base - a, x + g.measureText(text).width, base + style.size * 0.25] };
+}
+function sampleTexts(label: string): TL[] {
+  return [
+    line(label, 49, 79, { size: 26, color: [0.08, 0.13, 0.16], family: "sans", bold: true, italic: false }),
+    line("Prepared by the finance team", 49, 112, { size: 12, color: [0.8, 0, 0], family: "serif", bold: false, italic: false }),
+    line("Total: 1,234 units", 49, 132, { size: 12, color: [0, 0, 0], family: "sans", bold: true, italic: false }),
+  ];
+}
 interface Doc { id: string; name: string; kind: "pdf" | "docx" | "pptx"; versions: Page[][]; current: number; stamp: number }
 interface OItem { id: string; kind: string; text: string; slide: number | null; cell: [number, number, number] | null }
 const office = new Map<string, { items: OItem[]; notes: string[] }>();
@@ -33,7 +50,10 @@ function newDoc(name: string, n: number, kind: Doc["kind"] = "pdf"): Doc {
     id: `m${nextId++}`,
     name,
     kind,
-    versions: [Array.from({ length: n }, (_, i) => ({ label: `${name.replace(/\.pdf$/, "")} · page ${i + 1}`, rot: 0, marks: 0 }))],
+    versions: [Array.from({ length: n }, (_, i) => {
+      const label = `${name.replace(/\.pdf$/, "")} · page ${i + 1}`;
+      return { label, rot: 0, marks: 0, texts: sampleTexts(label) };
+    })],
     current: 0,
     stamp: nextStamp++,
   };
@@ -59,11 +79,16 @@ async function render(d: Doc, page: number, width: number): Promise<ArrayBuffer>
   const g = c.getContext("2d")!;
   g.fillStyle = "#fff";
   g.fillRect(0, 0, w, h);
-  g.fillStyle = "#14202a";
-  g.font = `bold ${Math.round(w / 18)}px sans-serif`;
-  g.fillText(p.label, w * 0.08, h * 0.1);
+  const k = w / (landscape ? 792 : 612);
+  g.fillStyle = "#fff5c2";
+  g.fillRect(40 * k, 98 * k, 300 * k, 42 * k);
+  for (const t of p.texts ?? []) {
+    g.fillStyle = `rgb(${t.color.map((v) => v * 255).join(",")})`;
+    g.font = cssFont(t, t.size * k);
+    g.fillText(t.text, t.rect[0] * k, (t.rect[1] + t.ascent) * k);
+  }
   g.fillStyle = "#9aa7ae";
-  for (let i = 0; i < 18; i++) g.fillRect(w * 0.08, h * (0.16 + i * 0.04), w * (0.84 - (i % 4) * 0.1), Math.max(2, h * 0.008));
+  for (let i = 0; i < 16; i++) g.fillRect(w * 0.08, h * (0.22 + i * 0.04), w * (0.84 - (i % 4) * 0.1), Math.max(2, h * 0.008));
   if (p.marks) {
     g.fillStyle = "#0f6b75";
     g.font = `${Math.round(w / 30)}px sans-serif`;
@@ -147,6 +172,10 @@ export function installDevMock() {
         return docs.map(info);
       case "plugin:doc-surgery|open_documents":
         return (args.uris as string[]).map((u) => info(newDoc(decodeURIComponent(u.split("/").pop()!), 3)));
+      case "plugin:doc-surgery|pdf_text_lines": {
+        const d = find(args.id);
+        return d.versions[d.current][args.page].texts ?? [];
+      }
       case "plugin:doc-surgery|render_page":
         return render(find(args.id), args.page, args.width);
       case "plugin:doc-surgery|suggested_name":
@@ -191,6 +220,21 @@ export function installDevMock() {
           case "keep": push(d, e.pages.map((i: number) => pages[i])); break;
           case "rotate": e.pages.forEach((i: number) => (pages[i].rot = (pages[i].rot + e.degrees + 360) % 360)); push(d, pages); break;
           case "markup": e.ops.forEach((m: any) => pages[m.page].marks++); push(d, pages); break;
+          case "text": {
+            for (const t of e.edits) {
+              const pg = pages[t.page];
+              let texts = (pg.texts ?? []).filter((x) => !t.from || x.rect.some((v, i) => Math.abs(v - t.from[i]) > 0.01));
+              if (/[^\x00-\xff€‘’“”–—…]/.test(t.text)) throw `"${t.text.match(/[^\x00-\xff€‘’“”–—…]/)[0]}" cannot be written with the standard PDF fonts yet`;
+              t.text.split("\n").forEach((txt: string, i: number) => {
+                if (!txt.trim()) return;
+                const asc = t.ascent ?? t.size * 0.9;
+                texts = [...texts, line(txt, t.at[0], t.at[1] + asc + i * t.size * 1.2, t, asc)];
+              });
+              pages[t.page] = { ...pg, texts };
+            }
+            push(d, pages);
+            break;
+          }
           case "append": e.others.forEach((o: string) => pages.push(...find(o).versions[find(o).current])); push(d, pages); break;
           case "optimize": message = "This file is already as small as it can be made without losing quality."; break;
           case "ocr": message = "Every page already has text, so there was nothing to read."; break;

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Rgb } from "./commands";
 import { Button, Icon } from "./ui";
 
-export type Tool = "hand" | "pen" | "highlight" | "note" | "redact";
+export type Tool = "hand" | "text" | "pen" | "highlight" | "note" | "redact";
 
 export interface ToolSettings {
   tool: Tool;
@@ -18,6 +18,7 @@ export interface ToolSettings {
 
 const TOOLS: { tool: Tool; icon: string; label: string; key: string }[] = [
   { tool: "hand", icon: "move", label: "Move", key: "V" },
+  { tool: "text", icon: "text", label: "Edit text", key: "T" },
   { tool: "pen", icon: "pen", label: "Pen", key: "P" },
   { tool: "highlight", icon: "highlight", label: "Highlight", key: "H" },
   { tool: "note", icon: "note", label: "Note", key: "N" },

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 export type Action =
   | "open" | "save" | "undo" | "redo"
-  | "tool-move" | "tool-pen" | "tool-highlight" | "tool-note" | "tool-redact"
+  | "tool-move" | "tool-text" | "tool-pen" | "tool-highlight" | "tool-note" | "tool-redact"
   | "next-page" | "prev-page" | "find";
 
 export const ACTIONS: { action: Action; label: string }[] = [
@@ -13,6 +13,7 @@ export const ACTIONS: { action: Action; label: string }[] = [
   { action: "redo", label: "Redo" },
   { action: "find", label: "Find and replace (Word, PowerPoint)" },
   { action: "tool-move", label: "Move tool" },
+  { action: "tool-text", label: "Edit text" },
   { action: "tool-pen", label: "Pen" },
   { action: "tool-highlight", label: "Highlighter" },
   { action: "tool-note", label: "Note" },
@@ -28,6 +29,7 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   redo: "Ctrl+Y",
   find: "Ctrl+F",
   "tool-move": "V",
+  "tool-text": "T",
   "tool-pen": "P",
   "tool-highlight": "H",
   "tool-note": "N",

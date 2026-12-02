@@ -8,6 +8,7 @@ Every Surgery for Files command. They read the files the user picks, work on pri
 - `allow-list-documents`
 - `allow-open-documents`
 - `allow-render-page`
+- `allow-pdf-text-lines`
 - `allow-apply-edit`
 - `allow-split-document`
 - `allow-undo`
@@ -451,6 +452,32 @@ Enables the open_documents command without any pre-configured scope.
 <td>
 
 Denies the open_documents command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-pdf-text-lines`
+
+</td>
+<td>
+
+Enables the pdf_text_lines command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-pdf-text-lines`
+
+</td>
+<td>
+
+Denies the pdf_text_lines command without any pre-configured scope.
 
 </td>
 </tr>

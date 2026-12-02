@@ -9,6 +9,7 @@ mod office_real;
 mod pdf_markup;
 mod pdf_ocr;
 mod pdf_pages;
+mod pdf_text;
 mod pdf_tools;
 mod pictures;
 mod safe_save;

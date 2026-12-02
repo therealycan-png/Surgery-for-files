@@ -22,6 +22,7 @@ checks) but not yet on a tablet. See docs/PLAN.md for the list.
 | Part                               | What it does                                                         |
 |------------------------------------|----------------------------------------------------------------------|
 | PDF pages                          | merge, split, reorder, turn, delete, keep, add pages                 |
+| PDF text boxes                     | tap any line to edit it in place: text, size, font, bold, italic, colour; drag to move, drag the edge to wrap; tap empty space to add text; one Undo per change |
 | PDF markup                         | stylus pen, highlighter, notes, true redaction, palm ignored         |
 | PDF tools                          | OCR (make searchable), make smaller, text out, editable Word copy    |
 | Pictures                           | JPG/PNG open as PDF pages; stitch photos and screenshots into one PDF, with other PDFs too |

@@ -126,13 +126,15 @@ export function DocsWorkspace() {
     if (uris.length === 1) toasts.push("Opened as a one-page PDF. Use More tools > Add pages to add more.");
   };
 
-  const edit = async (e: Edit, done?: string) => {
-    if (!active) return;
+  /** Makes one change; true when it worked. */
+  const edit = async (e: Edit, done?: string): Promise<boolean> => {
+    if (!active) return false;
     const out = await run(EDIT_LABEL[e.op] ?? "Working…", () => api.applyEdit(active.id, e));
-    if (!out) return;
+    if (!out) return false;
     replace(out.doc);
     if (view.kind === "page" && view.page >= out.doc.pages) setView({ kind: "page", page: Math.max(0, out.doc.pages - 1) });
     toasts.push(out.message ?? done ?? "Done.");
+    return true;
   };
   const officeEdit = (e: OfficeEdit, done?: string) => edit({ op: "office", edit: e }, done);
 
@@ -273,7 +275,8 @@ export function DocsWorkspace() {
         )}
         {active && isPdf && view.kind === "page" && (
           <PageView doc={active} page={Math.min(view.page, active.pages - 1)} busy={!!busy}
-            onPage={(p) => setView({ kind: "page", page: p })} onBack={() => setView({ kind: "grid" })} onEdit={edit} />
+            onPage={(p) => setView({ kind: "page", page: p })} onBack={() => setView({ kind: "grid" })} onEdit={edit}
+            onUndo={() => undoRedo("undo")} onRedo={() => undoRedo("redo")} />
         )}
         {active && !isPdf && (
           <OfficeView key={active.id} doc={active} busy={!!busy} onEdit={officeEdit} toast={toasts.push} findSignal={findSignal} />
@@ -307,6 +310,7 @@ const EDIT_LABEL: Record<string, string> = {
   keep: "Keeping pages…",
   reorder: "Moving…",
   append: "Adding pages…",
+  text: "Changing the text…",
   office: "Changing the document…",
 };
 

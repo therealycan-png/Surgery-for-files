@@ -56,6 +56,10 @@ pub enum Edit {
     },
     Optimize,
     Ocr,
+    /// Edit, move or add PDF text, like text boxes.
+    Text {
+        edits: Vec<pdf::text_edit::TextEdit>,
+    },
     /// Word or PowerPoint edit.
     Office {
         edit: OfficeEdit,
@@ -555,6 +559,7 @@ pub fn run(job: &Job, edit: &Edit) -> Result<(Option<VerifiedOutput>, Option<Str
             (Some(pdf::rotate(input, pages, *degrees, staging)?), None)
         }
         Edit::Markup { ops } => (Some(pdf::markup::apply(input, ops, staging)?), None),
+        Edit::Text { edits } => (Some(pdf::text_edit::apply(input, edits, staging)?), None),
         Edit::Append { .. } => {
             let mut all: Vec<&Path> = vec![input];
             all.extend(job.others.iter().map(PathBuf::as_path));

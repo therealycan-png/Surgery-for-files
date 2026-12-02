@@ -19,6 +19,7 @@ pub mod markup;
 pub mod ocr;
 pub mod picture;
 pub mod render;
+pub mod text_edit;
 
 /// Identifies a page by its size and text, so a check can tell whether an
 /// output page is the source page it should be.

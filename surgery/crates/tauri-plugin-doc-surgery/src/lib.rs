@@ -54,6 +54,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             list_documents,
             open_documents,
             render_page,
+            pdf_text_lines,
             apply_edit,
             split_document,
             undo,
@@ -177,6 +178,28 @@ fn persist_access<R: Runtime>(_app: AppHandle<R>, uri: String) -> Result<bool, S
         let _ = uri;
         Ok(true)
     }
+}
+
+/// Every line of text on a PDF page, with its box, font, size and colour,
+/// for editing it like a text box.
+#[tauri::command]
+async fn pdf_text_lines<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    page: usize,
+) -> Result<Vec<doc_core::pdf::text_edit::TextLine>, String> {
+    blocking(move || {
+        let state = app.state::<Shared<R>>();
+        let path = {
+            let ws = lock(&state)?;
+            if ws.kind(&id).map_err(msg)? != DocKind::Pdf {
+                return Err("text boxes are for PDF pages".into());
+            }
+            ws.current_path(&id).map_err(msg)?
+        };
+        doc_core::pdf::text_edit::text_lines(&path, page).map_err(msg)
+    })
+    .await
 }
 
 /// A page preview as PNG bytes (sent raw, not as JSON, to keep it fast).

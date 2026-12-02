@@ -159,3 +159,49 @@ fn decode_png_gray(png: &[u8]) -> (usize, usize, Vec<u8>) {
     }
     (w, h, gray)
 }
+
+/// A one-page PDF with four lines in different standard fonts and colours,
+/// on a light yellow band behind the second and third lines:
+/// "Quarterly Report" (Helvetica 24), "Prepared by the finance team" (Times
+/// 12, red, on the band), "Total: 1,234 units" (Helvetica-Bold 12) and
+/// "ID 0042" (Courier 10) to its right on the same baseline.
+pub fn pdf_rich(dir: &Path, name: &str) -> PathBuf {
+    let content = "1 1 0.8 rg 60 660 300 46 re f\n\
+        BT /F1 24 Tf 0 0 0 rg 72 720 Td (Quarterly Report) Tj ET\n\
+        BT /F2 12 Tf 0.8 0 0 rg 72 690 Td (Prepared by the finance team) Tj ET\n\
+        BT /F3 12 Tf 0 0 0 rg 72 668 Td (Total: 1,234 units) Tj ET\n\
+        BT /F4 10 Tf 0 0 0 rg 400 668 Td (ID 0042) Tj ET\n";
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font \
+         << /F1 5 0 R /F2 6 0 R /F3 7 0 R /F4 8 0 R >> >> /Contents 4 0 R >>"
+            .to_owned(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>".to_owned(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>".to_owned(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>".to_owned(),
+    ];
+    let mut out = b"%PDF-1.7\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, body) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend(format!("{} 0 obj\n{body}\nendobj\n", i + 1).as_bytes());
+    }
+    let xref_at = out.len();
+    out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+    for off in offsets {
+        out.extend(format!("{off:010} 00000 n \n").as_bytes());
+    }
+    out.extend(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref_at}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .as_bytes(),
+    );
+    let path = dir.join(name);
+    fs::write(&path, out).unwrap();
+    path
+}

@@ -17,7 +17,7 @@ type Tab = "text" | "slides" | "template";
 export function OfficeView(props: {
   doc: DocInfo;
   busy: boolean;
-  onEdit: (edit: OfficeEdit, done?: string) => Promise<void>;
+  onEdit: (edit: OfficeEdit, done?: string) => Promise<unknown>;
   toast: (text: string, tone?: "info" | "error") => void;
   findSignal: number;
 }) {
@@ -201,7 +201,7 @@ const KIND_LABEL: Record<Item["kind"], string> = {
 
 function ItemList(props: {
   doc: DocInfo; items: Item[]; editing: string | null; setEditing: (id: string | null) => void; busy: boolean;
-  onEdit: (e: OfficeEdit, done?: string) => Promise<void>; toast: (t: string, tone?: "info" | "error") => void;
+  onEdit: (e: OfficeEdit, done?: string) => Promise<unknown>; toast: (t: string, tone?: "info" | "error") => void;
 }) {
   const groups = useMemo(() => {
     const g: { title: string; items: Item[] }[] = [];
@@ -237,7 +237,7 @@ function ItemList(props: {
   );
 }
 
-function TextRow(props: { item: Item; open: boolean; busy: boolean; onOpen: () => void; onClose: () => void; onEdit: (e: OfficeEdit, done?: string) => Promise<void> }) {
+function TextRow(props: { item: Item; open: boolean; busy: boolean; onOpen: () => void; onClose: () => void; onEdit: (e: OfficeEdit, done?: string) => Promise<unknown> }) {
   const { item } = props;
   const [text, setText] = useState(item.text);
   useEffect(() => setText(item.text), [item.text, props.open]);
@@ -272,7 +272,7 @@ function TextRow(props: { item: Item; open: boolean; busy: boolean; onOpen: () =
   );
 }
 
-function PictureRow(props: { doc: DocInfo; item: Item; busy: boolean; onEdit: (e: OfficeEdit, done?: string) => Promise<void>; toast: (t: string, tone?: "info" | "error") => void }) {
+function PictureRow(props: { doc: DocInfo; item: Item; busy: boolean; onEdit: (e: OfficeEdit, done?: string) => Promise<unknown>; toast: (t: string, tone?: "info" | "error") => void }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let u: string | null = null;
@@ -295,7 +295,7 @@ function PictureRow(props: { doc: DocInfo; item: Item; busy: boolean; onEdit: (e
 
 // ---- slides ----
 
-function SlideList(props: { slides: Slide[]; busy: boolean; onEdit: (e: OfficeEdit, done?: string) => Promise<void> }) {
+function SlideList(props: { slides: Slide[]; busy: boolean; onEdit: (e: OfficeEdit, done?: string) => Promise<unknown> }) {
   const [order, setOrder] = useState<number[]>(() => props.slides.map((s) => s.index));
   useEffect(() => setOrder(props.slides.map((s) => s.index)), [props.slides]);
   const changed = order.length !== props.slides.length || order.some((v, i) => v !== i);
@@ -353,7 +353,7 @@ function NotesEditor(props: { slide: Slide; busy: boolean; onSave: (text: string
 
 // ---- template ----
 
-function TemplateForm(props: { names: string[]; busy: boolean; onEdit: (e: OfficeEdit, done?: string) => Promise<void> }) {
+function TemplateForm(props: { names: string[]; busy: boolean; onEdit: (e: OfficeEdit, done?: string) => Promise<unknown> }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const filled = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ""));
   return (

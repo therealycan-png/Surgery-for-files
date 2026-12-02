@@ -48,7 +48,41 @@ export type OfficeEdit =
   | { op: "add_row"; table: number; after: number }
   | { op: "delete_row"; table: number; row: number };
 
+export type Family = "sans" | "serif" | "mono";
+
+/** A line of text on a PDF page (page points, top-left origin). */
+export interface TextLine {
+  rect: RectPt;
+  /** Top of the box to the baseline. */
+  ascent: number;
+  text: string;
+  size: number;
+  color: Rgb;
+  family: Family;
+  bold: boolean;
+  italic: boolean;
+  /** The PDF's own font name. */
+  font: string;
+}
+
+/** Replace a line (`from`) or add new text (`from` null). Empty text deletes. */
+export interface TextEdit {
+  page: number;
+  from: RectPt | null;
+  text: string;
+  at: [number, number];
+  /** Wrap width in points; 0 = no wrapping. */
+  width: number;
+  size: number;
+  color: Rgb;
+  family: Family;
+  bold: boolean;
+  italic: boolean;
+  ascent: number | null;
+}
+
 export type Edit =
+  | { op: "text"; edits: TextEdit[] }
   | { op: "reorder"; order: number[] }
   | { op: "delete"; pages: number[] }
   | { op: "keep"; pages: number[] }
@@ -100,6 +134,7 @@ export const closeDocument = (id: string) => invoke<void>(cmd("close_document"),
 export const openUris = (uris: string[]) => invoke<DocInfo[]>(cmd("open_documents"), { uris });
 
 /** A page preview as PNG bytes (PDF pages, or Word/PowerPoint preview pages). */
+export const pdfTextLines = (id: string, page: number) => invoke<TextLine[]>(cmd("pdf_text_lines"), { id, page });
 export const renderPage = (id: string, page: number, width: number) =>
   invoke<ArrayBuffer>(cmd("render_page"), { id, page, width: Math.round(width) });
 

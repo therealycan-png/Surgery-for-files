@@ -6,6 +6,9 @@
 //   after, are treated as a resting palm and ignored.
 // - "Draw with finger" lets fingers draw too, for use without a stylus.
 //
+// The Text tool edits the page's text in place (see TextBoxes.tsx): each
+// finished text box is one change in the document, so Undo takes it back.
+//
 // Markup collects on the page until "Apply"; nothing changes in the
 // document before that. Pending markup is kept in local storage, so it
 // survives the app being closed. Redaction asks for confirmation.
@@ -14,6 +17,7 @@ import type { DocInfo, Edit, Markup, Rgb, RectPt } from "./commands";
 import { previewWidth, usePreview } from "./previews";
 import { actionOf, useKeymap } from "./keymap";
 import { Toolbar, type Tool, type ToolSettings } from "./Toolbar";
+import { backgroundAt, BoxEditor, boxFromLine, changed, LineOutlines, newBox, toEdit, useTextLines, type Box } from "./TextBoxes";
 import { Button, Dialog } from "./ui";
 
 const PALM_GRACE_MS = 600;
@@ -31,7 +35,9 @@ export function PageView(props: {
   busy: boolean;
   onPage: (page: number) => void;
   onBack: () => void;
-  onEdit: (edit: Edit, done?: string) => void;
+  onEdit: (edit: Edit, done?: string) => Promise<boolean>;
+  onUndo: () => void;
+  onRedo: () => void;
 }) {
   const { doc, page, busy } = props;
   const size = doc.sizes[page] ?? { width: 612, height: 792 };
@@ -46,6 +52,14 @@ export function PageView(props: {
   const [noteAt, setNoteAt] = useState<[number, number] | null>(null);
   const [noteText, setNoteText] = useState("");
   const [confirmRedact, setConfirmRedact] = useState(false);
+
+  const textMode = settings.tool === "text";
+  const { lines, error: linesError } = useTextLines(doc, page, textMode);
+  const [box, setBox] = useState<Box | null>(null);
+  const [bg, setBg] = useState("#fff");
+  const lastStyle = useRef<Partial<Box>>({});
+  const img = useRef<HTMLImageElement>(null);
+  const tap = useRef<{ x: number; y: number; t: number } | null>(null);
 
   const penUntil = useRef(0);
   const touches = useRef(new Map<number, { x: number; y: number }>());
@@ -80,10 +94,12 @@ export function PageView(props: {
 
   const drawsWith = (e: React.PointerEvent) =>
     settings.tool !== "hand" &&
+    !textMode &&
     (e.pointerType === "pen" || e.pointerType === "mouse" || (e.pointerType === "touch" && settings.finger));
 
   const onDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.pointerType === "touch" && Date.now() < penUntil.current && !settings.finger) return; // palm
+    if (textMode) tap.current = { x: e.clientX, y: e.clientY, t: Date.now() };
     if (drawsWith(e)) {
       e.currentTarget.setPointerCapture(e.pointerId);
       if (e.pointerType === "pen") penUntil.current = Date.now() + 1e9;
@@ -123,6 +139,12 @@ export function PageView(props: {
     if (e.pointerType === "pen") penUntil.current = Date.now() + PALM_GRACE_MS;
     touches.current.delete(e.pointerId);
     if (touches.current.size < 2) pinch.current = null;
+    const t = tap.current;
+    tap.current = null;
+    if (textMode && t && e.type === "pointerup" && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 10 && Date.now() - t.t < 700) {
+      onTextTap(toPage(e));
+      return;
+    }
     if (!draft) return;
     const d = draft;
     setDraft(null);
@@ -136,6 +158,37 @@ export function PageView(props: {
       else add({ kind: "highlight", page, rects: [r], color: settings.highlightColor });
     }
   };
+
+  // ---- text boxes ----
+  const pageSize = { width: size.width, height: size.height };
+  const onTextTap = ([x, y]: [number, number]) => {
+    if (box) return void finishBox();
+    const hits = lines.filter((l) => x >= l.rect[0] - 2 && x <= l.rect[2] + 2 && y >= l.rect[1] - 2 && y <= l.rect[3] + 2);
+    hits.sort((a, b) => area(a.rect) - area(b.rect));
+    if (hits[0]) {
+      setBg(backgroundAt(img.current, hits[0].rect, pageSize));
+      setBox(boxFromLine(hits[0]));
+    } else {
+      const top = Math.max(0, y - (lastStyle.current.size ?? 12) * 0.6);
+      setBg(backgroundAt(img.current, [x, y, x + 1, y + 1], pageSize));
+      setBox(newBox(x, top, lastStyle.current));
+    }
+  };
+  const finishBox = async () => {
+    const b = box;
+    if (!b) return;
+    if (!changed(b) || (b.from === null && !b.text.trim())) return setBox(null);
+    lastStyle.current = { size: b.size, color: b.color, family: b.family, bold: b.bold, italic: b.italic };
+    const what = !b.text.trim() ? "Text deleted." : b.from ? "Text updated." : "Text added.";
+    // Keep the box open if the change is refused, so nothing typed is lost.
+    if (await props.onEdit({ op: "text", edits: [toEdit(b, page)] }, `${what} Undo takes it back.`)) setBox(null);
+  };
+  // Leaving the page, or the Text tool, finishes the open box.
+  useEffect(() => setBox(null), [doc.id, page]);
+  useEffect(() => {
+    if (!textMode && box) void finishBox();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [textMode]);
 
   const add = (m: Markup) => setPending((p) => [...p, m]);
   const undoLast = () =>
@@ -164,7 +217,7 @@ export function PageView(props: {
       if (a === "next-page" && page + 1 < doc.pages) props.onPage(page + 1);
       else if (a === "prev-page" && page > 0) props.onPage(page - 1);
       else if (a?.startsWith("tool-")) {
-        const tools: Record<string, Tool> = { "tool-move": "hand", "tool-pen": "pen", "tool-highlight": "highlight", "tool-note": "note", "tool-redact": "redact" };
+        const tools: Record<string, Tool> = { "tool-move": "hand", "tool-text": "text", "tool-pen": "pen", "tool-highlight": "highlight", "tool-note": "note", "tool-redact": "redact" };
         setSettings((s) => ({ ...s, tool: tools[a] }));
       }
     };
@@ -181,6 +234,13 @@ export function PageView(props: {
         <Button icon="right" label="Next page" showLabel={false} disabled={page + 1 >= doc.pages} onClick={() => props.onPage(page + 1)} />
         <Button icon="zoomout" label="Zoom out" showLabel={false} disabled={zoom <= MIN_ZOOM} onClick={() => setZoom((z) => clamp(z / 1.25, MIN_ZOOM, MAX_ZOOM))} />
         <Button icon="zoomin" label="Zoom in" showLabel={false} disabled={zoom >= MAX_ZOOM} onClick={() => setZoom((z) => clamp(z * 1.25, MIN_ZOOM, MAX_ZOOM))} />
+        <Button icon="undo" label="Undo" disabled={busy || !doc.can_undo || !!box} onClick={props.onUndo} />
+        <Button icon="redo" label="Redo" disabled={busy || !doc.can_redo || !!box} onClick={props.onRedo} />
+        {textMode && !box && (
+          <span className="ds-hint" aria-live="polite">
+            {linesError ? linesError : lines.length ? "Tap any text to edit it, or empty space to add text." : "No editable text here (a scan? Try Make searchable). Tap to add text."}
+          </span>
+        )}
         <span className="ds-spacer" />
         {pending.length > 0 && (
           <>
@@ -193,7 +253,7 @@ export function PageView(props: {
 
       <div className="ds-scroller" ref={scroller}>
         <div className="ds-page" style={{ width: cssWidth, aspectRatio: `${size.width} / ${size.height}` }}>
-          {url ? <img src={url} alt={`Page ${page + 1}`} draggable={false} /> : <div className="ds-page-wait">{error ?? "Loading…"}</div>}
+          {url ? <img ref={img} src={url} alt={`Page ${page + 1}`} draggable={false} /> : <div className="ds-page-wait">{error ?? "Loading…"}</div>}
           <svg
             ref={overlay}
             className={`ds-overlay ds-tool-${settings.tool}`}
@@ -205,9 +265,14 @@ export function PageView(props: {
             role="img"
             aria-label="Drawing area"
           >
+            {textMode && <LineOutlines lines={box ? [] : lines} editing={box?.from ?? null} bg={bg} />}
             {onThisPage.map((m, i) => <PendingShape key={i} m={m} />)}
             {draft && <DraftShape d={draft} settings={settings} />}
           </svg>
+          {box && (
+            <BoxEditor box={box} scale={cssWidth / size.width} pageWidth={cssWidth} bg={bg} busy={busy}
+              onChange={setBox} onDone={finishBox} onCancel={() => setBox(null)} />
+          )}
         </div>
       </div>
 
@@ -265,6 +330,7 @@ function DraftShape({ d, settings }: { d: Draft; settings: ToolSettings }) {
 
 // ---- helpers ----
 
+const area = (r: RectPt) => (r[2] - r[0]) * (r[3] - r[1]);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const pts = (s: [number, number][]) => s.map(([x, y]) => `${x},${y}`).join(" ");
 const css = (c: Rgb) => `rgb(${c.map((v) => Math.round(v * 255)).join(",")})`;

@@ -171,3 +171,14 @@ patches and copies our code in. The submodule itself stays clean.
   photos to the app stitches them into one PDF. Pictures come in through
   Share and the picker only, not "Open with", so the app never offers itself
   as a photo viewer. HEIC and WebP are not supported (MuPDF cannot read them).
+- **PDF text boxes (1.2.0)**: the Text tool outlines every line on a page;
+  tap one to edit it in place (text, size, font, bold, italic, colour), drag
+  its grip to move it, drag its edge to wrap it, or tap empty space to add
+  text. The old letters are removed (background, pictures and lines stay)
+  and the new text is drawn in the nearest standard font (Helvetica, Times
+  or Courier). The check proves every other word on the page is unchanged
+  and the new text reads back exactly. Limits: the PDF's own embedded fonts
+  are usually partial copies, so edited lines use the nearest standard font;
+  a line with mixed styles takes the style of its first letter; letters
+  outside Western European (for example ₱) are refused with a clear
+  message; edited text is read last when the page's text is copied.

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-pdf-text-lines"
+description = "Enables the pdf_text_lines command without any pre-configured scope."
+commands.allow = ["pdf_text_lines"]
+
+[[permission]]
+identifier = "deny-pdf-text-lines"
+description = "Denies the pdf_text_lines command without any pre-configured scope."
+commands.deny = ["pdf_text_lines"]
