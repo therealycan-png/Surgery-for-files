@@ -20,7 +20,7 @@ say() { printf '\n== %s\n' "$*"; }
 say "Installing LibreOffice, Python and fonts (this takes a while)"
 pkg update -y
 pkg install -y x11-repo
-pkg install -y libreoffice python ttf-dejavu fontconfig curl
+pkg install -y libreoffice python ttf-dejavu fontconfig fontconfig-utils curl
 
 say "Adding Word-compatible fonts"
 mkdir -p "$FONTS"
@@ -34,7 +34,7 @@ if curl -fsSL --retry 3 -o "$TMPDIR/liberation.tgz" "$LIB"; then
 else
   echo "  (could not download Liberation fonts; layouts may differ slightly)"
 fi
-fc-cache -f "$FONTS" >/dev/null || true
+if command -v fc-cache >/dev/null; then fc-cache -f "$FONTS" >/dev/null || true; fi
 
 say "Letting the Surgery for Files app start the helper"
 mkdir -p "$HOME/.termux"
