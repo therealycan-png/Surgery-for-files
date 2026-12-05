@@ -28,10 +28,9 @@ kotlin {
 
 dependencies {
     // FileProvider (share files with other apps) and activity results
-    // (folder picker). The app already ships both, so the plugin only
-    // compiles against them.
-    compileOnly("androidx.core:core:1.13.1")
-    compileOnly("androidx.activity:activity:1.10.1")
-    compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // (folder picker): the versions tauri-android already brings in (the
+    // app ships newer ones), so nothing new is downloaded or packaged.
+    compileOnly("androidx.core:core:1.9.0")
+    compileOnly("androidx.activity:activity:1.6.0")
     implementation(project(":tauri-android"))
 }
