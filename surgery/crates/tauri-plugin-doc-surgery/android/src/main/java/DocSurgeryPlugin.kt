@@ -232,8 +232,13 @@ class DocSurgeryPlugin(private val activity: Activity) : Plugin(activity) {
         val intent = Intent().apply {
             setClassName(TERMUX, "com.termux.app.RunCommandService")
             action = "com.termux.RUN_COMMAND"
-            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/surgery-helper")
-            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("--token", args.token, "--port", args.port.toString()))
+            // Python is started directly: Termux runs a script's "#!/usr/bin/env python3"
+            // line as plain "env" (dropping "python3"), which then fails.
+            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/python3")
+            putExtra(
+                "com.termux.RUN_COMMAND_ARGUMENTS",
+                arrayOf("/data/data/com.termux/files/usr/bin/surgery-helper", "--token", args.token, "--port", args.port.toString())
+            )
             putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
             // Termux reports back here if the helper stops (or cannot run),
             // with its error and output, so the app can say why.

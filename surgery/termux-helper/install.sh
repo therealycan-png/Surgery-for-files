@@ -50,6 +50,8 @@ termux-reload-settings 2>/dev/null || true
 say "Installing the helper command"
 curl -fsSL --retry 3 -o "$PREFIX/bin/surgery-helper" "$RAW/surgery-helper"
 chmod 755 "$PREFIX/bin/surgery-helper"
+# Point the script straight at Termux's Python, so it starts however it is run.
+sed -i "1s|.*|#!$PREFIX/bin/python3|" "$PREFIX/bin/surgery-helper"
 
 say "Optional: your own fonts"
 echo "Put .ttf or .otf files in Documents/Surgery Fonts on the tablet;"

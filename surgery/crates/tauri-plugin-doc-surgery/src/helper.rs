@@ -200,8 +200,8 @@ fn availability<R: Runtime>(_app: &AppHandle<R>) -> (bool, bool) {
 fn why_not_started(said: &str) -> String {
     let hint = if said.contains("allow-external-apps") {
         " The helper is not installed yet: tap Copy below, then Open Termux, paste the line and press Enter. When it says Done, come back and try again."
-    } else if said.contains("No such file") || said.contains("not found") {
-        " The helper is not installed (or not fully): run the install line in Termux again."
+    } else if said.contains("No such file") || said.contains("not found") || said.contains("not installed") {
+        " Part of the helper is missing: run the install line in Termux again."
     } else {
         ""
     };

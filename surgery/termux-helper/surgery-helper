@@ -47,6 +47,10 @@ def soffice() -> str:
         p = shutil.which(name)
         if p:
             return p
+    prefix = os.environ.get("PREFIX", "/data/data/com.termux/files/usr")
+    for p in (f"{prefix}/bin/soffice", f"{prefix}/lib/libreoffice/program/soffice"):
+        if os.access(p, os.X_OK):
+            return p
     sys.exit("LibreOffice is not installed. Run the Surgery for Files installer in Termux first.")
 
 

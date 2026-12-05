@@ -243,3 +243,9 @@ patches and copies our code in. The submodule itself stays clean.
   PendingIntent with the start command, so when the helper stops or cannot
   run, Termux sends back its error and output and the app shows them
   instead of waiting 40 s and guessing.
+- **Helper start fix (1.4.6)**: Termux ran the helper's
+  `#!/usr/bin/env python3` line as plain `env`, which failed with "No such
+  file or directory". The app now starts Termux's `python3` with the script
+  as its argument, so existing installs work without reinstalling. The
+  installer also points the script's first line at Termux's Python, and the
+  helper looks for LibreOffice in Termux's own folders as well as on PATH.
