@@ -12,6 +12,7 @@ import { OfficeView } from "./OfficeView";
 import { PageGrid } from "./PageGrid";
 import { PageView } from "./PageView";
 import { forgetOldVersions } from "./previews";
+import { CompressPicturesDialog, fits, offerSave, PasswordPrompt, TOOL, ToolDialog, ToolsGrid, type ToolId } from "./Tools";
 import { Button, Dialog, Icon, useToasts } from "./ui";
 import "./styles.css";
 
@@ -24,7 +25,9 @@ export function DocsWorkspace() {
   const [busy, setBusy] = useState<string | null>(null);
   const [closing, setClosing] = useState<DocInfo | null>(null);
   const [menu, setMenu] = useState(false);
-  const [dialog, setDialog] = useState<"batch" | "keys" | null>(null);
+  const [dialog, setDialog] = useState<"batch" | "keys" | "tools" | "compress-pictures" | "any-to-pdf" | null>(null);
+  const [tool, setTool] = useState<{ id: ToolId; doc: DocInfo } | null>(null);
+  const [password, setPassword] = useState<{ name: string; wrong: boolean; done: (pw: string | null) => void } | null>(null);
   const [findSignal, setFindSignal] = useState(0);
   const toasts = useToasts();
   const keymap = useKeymap();
@@ -78,27 +81,72 @@ export function DocsWorkspace() {
     [run, toasts],
   );
 
+  /** Asks for a PDF's password; null when cancelled. */
+  const askPassword = (name: string, wrong: boolean) =>
+    new Promise<string | null>((done) => setPassword({ name, wrong, done: (pw) => (setPassword(null), done(pw)) }));
+
+  /** Opens one file; a locked PDF asks for its password until it opens or
+   *  the user cancels. */
+  const openOne = useCallback(async (uri: string): Promise<DocInfo[]> => {
+    try {
+      return await api.openUris([uri]);
+    } catch (e) {
+      if (!String(e).includes(api.LOCKED)) throw e;
+    }
+    // content://…/primary%3ADownload%2Fstatement.pdf → statement.pdf
+    const last = (() => { try { return decodeURIComponent(uri.split("/").pop() ?? ""); } catch { return ""; } })().split(/[/:]/).pop() ?? "";
+    const name = /\.pdf$/i.test(last) ? last : "This PDF";
+    let wrong = false;
+    for (;;) {
+      const pw = await askPassword(name, wrong);
+      if (pw === null) return [];
+      try {
+        return [await api.openLocked(uri, pw)];
+      } catch (e) {
+        if (!String(e).includes("password is not right")) throw e;
+        wrong = true;
+      }
+    }
+  }, []);
+
   const openFrom = useCallback(
-    async (uris: string[]) => {
-      if (!uris.length) return;
-      let opened = await run(uris.length > 1 ? `Opening ${uris.length} files…` : "Opening…", () => api.openUris(uris));
-      if (!opened) return;
+    async (uris: string[]): Promise<DocInfo[]> => {
+      if (!uris.length) return [];
+      const opened = await run(uris.length > 1 ? `Opening ${uris.length} files…` : "Opening…", async () => {
+        try {
+          return await api.openUris(uris);
+        } catch (e) {
+          if (!String(e).includes(api.LOCKED)) throw e;
+          // One at a time, so each locked PDF can ask for its password.
+          const all: DocInfo[] = [];
+          for (const u of uris) all.push(...(await openOne(u)));
+          return all;
+        }
+      });
+      if (!opened?.length) return [];
       // Several pictures shared or dropped in together become one PDF.
       if (opened.length > 1 && opened.every((d) => d.picture)) {
         const one = await stitch(opened);
         if (one) addDocs([one]);
-        return;
+        return one ? [one] : [];
       }
       addDocs(opened);
       // Remember them for Recent files (if Android lets us reopen them later).
       opened.forEach(async (d, i) => {
         const uri = uris[i];
+        if (!uri) return;
         const kept = await api.persistAccess(uri).catch(() => false);
         rememberRecent({ uri, name: d.name, kind: d.kind, at: Date.now(), kept });
       });
+      return opened;
     },
-    [run, addDocs, stitch],
+    [run, addDocs, stitch, openOne],
   );
+
+  // Keep the active tab in sight when there are more tabs than fit.
+  useEffect(() => {
+    document.querySelector(".ds-tab-on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeId, docs.length]);
 
   // Restore documents from last time; pick up files shared to the app.
   useEffect(() => {
@@ -114,7 +162,7 @@ export function DocsWorkspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const open = async () => openFrom(await api.pickDocuments().catch((e) => (toasts.push(String(e), "error"), [])));
+  const open = async () => openFrom(await api.pickDocuments().catch((e) => (toasts.push(String(e), "error"), [] as string[])));
 
   const stitchPictures = async () => {
     const uris = await api.pickPictures().catch((e) => (toasts.push(String(e), "error"), [] as string[]));
@@ -126,16 +174,16 @@ export function DocsWorkspace() {
     if (uris.length === 1) toasts.push("Opened as a one-page PDF. Use More tools > Add pages to add more.");
   };
 
-  /** Makes one change; true when it worked. */
-  const edit = async (e: Edit, done?: string): Promise<boolean> => {
-    if (!active) return false;
-    const out = await run(EDIT_LABEL[e.op] ?? "Working…", () => api.applyEdit(active.id, e));
+  /** Makes one change to `doc`; true when it worked. */
+  const editDoc = async (doc: DocInfo, e: Edit, done?: string): Promise<boolean> => {
+    const out = await run(EDIT_LABEL[e.op] ?? "Working…", () => api.applyEdit(doc.id, e));
     if (!out) return false;
     replace(out.doc);
     if (view.kind === "page" && view.page >= out.doc.pages) setView({ kind: "page", page: Math.max(0, out.doc.pages - 1) });
     toasts.push(out.message ?? done ?? "Done.");
     return true;
   };
+  const edit = async (e: Edit, done?: string): Promise<boolean> => (active ? editDoc(active, e, done) : false);
   const officeEdit = (e: OfficeEdit, done?: string) => edit({ op: "office", edit: e }, done);
 
   const appendPdfs = async () => {
@@ -151,6 +199,87 @@ export function DocsWorkspace() {
     if (out) {
       replace(out.doc);
       toasts.push(`Added ${pdfs.reduce((n, d) => n + d.pages, 0)} pages at the end.`);
+    }
+  };
+
+  /** Merge: pick PDFs and pictures, join them in the order picked. */
+  const merge = async () => {
+    const uris = await api.pickDocuments().catch(() => [] as string[]);
+    if (!uris.length) return;
+    const opened = await run(`Opening ${uris.length} files…`, () => api.openUris(uris));
+    if (!opened?.length) return;
+    const pdfs = opened.filter((d) => d.kind === "pdf");
+    const others = opened.filter((d) => d.kind !== "pdf");
+    await Promise.all(others.map((d) => api.closeDocument(d.id).catch(() => {})));
+    if (others.length) toasts.push("Word and PowerPoint files were left out. Use Word / PowerPoint to PDF first.", "error");
+    if (pdfs.length < 2) {
+      addDocs(pdfs);
+      if (pdfs.length) toasts.push("Pick two or more files to merge.");
+      return;
+    }
+    const [first, ...rest] = pdfs;
+    const out = await run(`Merging ${pdfs.length} files…`, () => api.applyEdit(first.id, { op: "append", others: rest.map((d) => d.id) }));
+    await Promise.all(rest.map((d) => api.closeDocument(d.id).catch(() => {})));
+    if (!out) return void addDocs([first]);
+    addDocs([out.doc]);
+    toasts.push(`Merged ${pdfs.length} files into one PDF (${out.doc.pages} pages). Save it when you are ready.`);
+  };
+
+  /** Starts a tool: on the open document when it fits, otherwise on a file
+   *  picked now. */
+  const startTool = async (id: ToolId) => {
+    setDialog(null);
+    const def = TOOL[id];
+    let doc = active && fits(def.needs, active) ? active : null;
+    if (def.needs !== "none" && !doc) {
+      const exts = def.needs === "pdf" ? ["pdf", "jpg", "jpeg", "png"] : def.needs === "office" ? ["docx", "pptx"] : ["pdf", "docx", "pptx", "jpg", "jpeg", "png"];
+      const uris = await api.pickFilesOf(def.needs === "office" ? "Word or PowerPoint" : "Documents", exts, false).catch(() => [] as string[]);
+      const opened = await openFrom(uris);
+      doc = opened.find((d) => fits(def.needs, d)) ?? null;
+      if (!doc) return;
+    }
+    switch (id) {
+      case "merge": return merge();
+      case "stitch": return stitchPictures();
+      case "batch": return setDialog("batch");
+      case "compress-pictures": return setDialog("compress-pictures");
+      case "any-to-pdf": return setDialog("any-to-pdf");
+      case "unlock": {
+        const uris = await api.pickFilesOf("PDF", ["pdf"], false).catch(() => [] as string[]);
+        const opened = await openFrom(uris);
+        if (opened.length && !password) toasts.push("Opened. Save it as a new file to keep an unlocked copy.");
+        return;
+      }
+    }
+    if (!doc) return;
+    setActiveId(doc.id);
+    const d = doc;
+    switch (id) {
+      case "organize":
+        setView({ kind: "grid" });
+        return toasts.push("Tap pages to select them, then move, turn, keep or delete them with the buttons above.");
+      case "edit-text":
+        setView({ kind: "page", page: 0 });
+        return toasts.push("Pick Text (T) in the toolbar, then tap any line to edit it.");
+      case "redact":
+        setView({ kind: "page", page: 0 });
+        return toasts.push("Pick the black box in the toolbar and drag over what should go. It is removed for good when applied.");
+      case "ocr": return void editDoc(d, { op: "ocr" });
+      case "repair": return void editDoc(d, { op: "repair" });
+      case "pdf-to-word":
+        return convert("Making a Word copy…", () => api.pdfToWord(d.id), "Opened an editable Word copy. Layout may differ a little from the PDF.");
+      case "office-to-pdf":
+        return convert("Making the PDF…", () => api.officeToPdfDocument(d.id), "Opened the PDF version as a new document.");
+      case "pdf-to-text": {
+        const ok = await run("Saving text…", () => api.saveText(d.id));
+        if (ok) toasts.push("Text saved as a new .txt file.");
+        return;
+      }
+      case "extract-pictures":
+        return offerSave({ run, toast: toasts.push }, await run("Finding pictures…", () => api.prepareExport(d.id, { tool: "extract_pictures" })));
+      default:
+        setView({ kind: "grid" });
+        setTool({ id, doc: d });
     }
   };
 
@@ -233,6 +362,7 @@ export function DocsWorkspace() {
             <Button icon="redo" label="Redo" showLabel={false} disabled={!!busy || !active.can_redo} onClick={() => undoRedo("redo")} />
           </>
         )}
+        <Button icon="tools" label="Tools" onClick={() => setDialog("tools")} disabled={!!busy} pressed={dialog === "tools"} />
         <div className="ds-menu-wrap">
           <Button icon="more" label="More tools" showLabel={false} onClick={() => setMenu((m) => !m)} pressed={menu} />
           {menu && (
@@ -241,7 +371,7 @@ export function DocsWorkspace() {
                 <>
                   <MenuItem icon="plus" label="Add pages at the end (PDFs or pictures)" onClick={appendPdfs} />
                   <MenuItem icon="scan" label="Make searchable (read scanned pages)" onClick={() => edit({ op: "ocr" })} />
-                  <MenuItem icon="shrink" label="Make the file smaller (no quality loss)" onClick={() => edit({ op: "optimize" }, "The file is now smaller.")} />
+                  <MenuItem icon="shrink" label="Compress…" onClick={() => startTool("compress")} />
                   <MenuItem icon="text" label="Make an editable Word copy" onClick={() => convert("Making a Word copy…", () => api.pdfToWord(active.id), "Opened an editable Word copy. Layout may differ a little from the PDF.")} />
                 </>
               )}
@@ -268,7 +398,7 @@ export function DocsWorkspace() {
       </header>
 
       <main className="ds-main">
-        {!active && <Home onOpen={open} onStitch={stitchPictures} onOpenUri={(u) => openFrom([u])} busy={!!busy} />}
+        {!active && <Home onOpen={open} onStitch={stitchPictures} onOpenUri={(u) => void openFrom([u])} onTool={startTool} busy={!!busy} />}
         {active && isPdf && view.kind === "grid" && (
           <PageGrid doc={active} busy={!!busy} onOpenPage={(p) => setView({ kind: "page", page: p })}
             onEdit={edit} onSplitBefore={splitBefore} />
@@ -295,6 +425,33 @@ export function DocsWorkspace() {
           <p>Changes you have not saved as a new file will be lost. Your original file is not affected.</p>
         </Dialog>
       )}
+      {dialog === "tools" && (
+        <div className="ds-scrim" onClick={() => setDialog(null)}>
+          <div className="ds-sheet" role="dialog" aria-modal="true" aria-label="Tools" onClick={(e) => e.stopPropagation()}>
+            <div className="ds-sheet-head">
+              <h2>Tools{active ? ` · ${active.name}` : ""}</h2>
+              <Button icon="close" label="Close" showLabel={false} onClick={() => setDialog(null)} />
+            </div>
+            <ToolsGrid onPick={startTool} disabled={!!busy} />
+          </div>
+        </div>
+      )}
+      {tool && (
+        <ToolDialog tool={tool.id} doc={docs.find((d) => d.id === tool.doc.id) ?? tool.doc} run={run} toast={toasts.push} addDocs={addDocs}
+          edit={(e, done) => editDoc(docs.find((d) => d.id === tool.doc.id) ?? tool.doc, e, done)} onClose={() => setTool(null)} />
+      )}
+      {dialog === "compress-pictures" && <CompressPicturesDialog run={run} toast={toasts.push} onClose={() => setDialog(null)} />}
+      {dialog === "any-to-pdf" && <AnyToPdfDialog onClose={() => setDialog(null)} onPick={async () => {
+        setDialog(null);
+        const uris = await api.pickFilesOf("Documents", api.CONVERTIBLE).catch(() => [] as string[]);
+        if (!uris.length) return;
+        const made = await run(`Making ${uris.length} PDF${uris.length === 1 ? "" : "s"}…`, () => api.convertToPdf(uris));
+        if (made?.length) {
+          addDocs(made);
+          toasts.push(`Opened ${made.length} new PDF${made.length === 1 ? "" : "s"}. Save to keep ${made.length === 1 ? "it" : "them"}.`);
+        }
+      }} />}
+      {password && <PasswordPrompt name={password.name} wrong={password.wrong} onDone={password.done} />}
       {dialog === "batch" && <BatchDialog docs={docs} onClose={() => setDialog(null)} onDone={replace} />}
       {dialog === "keys" && <ShortcutDialog onClose={() => setDialog(null)} />}
     </div>
@@ -303,6 +460,12 @@ export function DocsWorkspace() {
 
 const EDIT_LABEL: Record<string, string> = {
   ocr: "Reading scanned pages… this can take a while",
+  compress: "Compressing… big files take a moment",
+  watermark: "Adding the watermark…",
+  page_numbers: "Numbering pages…",
+  crop: "Cropping…",
+  insert_blank: "Adding a blank page…",
+  repair: "Rebuilding the file…",
   optimize: "Making the file smaller…",
   markup: "Applying…",
   rotate: "Turning…",
@@ -323,7 +486,7 @@ function MenuItem(props: { icon: string; label: string; onClick: () => void }) {
   );
 }
 
-function Home(props: { onOpen: () => void; onStitch: () => void; onOpenUri: (uri: string) => void; busy: boolean }) {
+function Home(props: { onOpen: () => void; onStitch: () => void; onOpenUri: (uri: string) => void; onTool: (t: ToolId) => void; busy: boolean }) {
   const helper = useHelper();
   return (
     <div className="ds-home-wrap">
@@ -337,9 +500,29 @@ function Home(props: { onOpen: () => void; onStitch: () => void; onOpenUri: (uri
         <p className="ds-small">You can also Share files or several photos to this app, or drag them in from split screen. Your original files are never changed: results are saved as new files.</p>
       </section>
       <RecentList onOpen={props.onOpenUri} />
+      <section className="ds-home-tools" aria-label="Tools">
+        <ToolsGrid onPick={props.onTool} disabled={props.busy} />
+      </section>
       {!helper.status?.running && (
         <HelperCard helper={helper} reason="For Word and PowerPoint: see the real pages, tap any line to edit it, and save as PDF." />
       )}
     </div>
+  );
+}
+
+function AnyToPdfDialog(props: { onClose: () => void; onPick: () => void }) {
+  const helper = useHelper();
+  const ready = !!helper.status?.running;
+  return (
+    <Dialog title="Excel, ODF and more to PDF" onClose={props.onClose}
+      actions={<>
+        <Button label="Cancel" onClick={props.onClose} />
+        <Button label="Pick files" tone="primary" disabled={!ready} onClick={props.onPick} />
+      </>}>
+      <p>Excel (xlsx, xls), OpenDocument (odt, ods, odp, odg), RTF, text, CSV, web pages and old Word and PowerPoint files become PDFs you can edit here.</p>
+      {ready
+        ? <p className="ds-small">The helper is ready. Each file opens as a new PDF tab; your files are not changed.</p>
+        : <HelperCard helper={helper} reason="Turning these files into PDFs needs the helper (LibreOffice on this tablet)." />}
+    </Dialog>
   );
 }

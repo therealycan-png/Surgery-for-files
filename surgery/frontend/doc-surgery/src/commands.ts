@@ -90,8 +90,35 @@ export type Edit =
   | { op: "markup"; ops: Markup[] }
   | { op: "append"; others: string[] }
   | { op: "optimize" }
+  | { op: "compress"; level: Level }
+  | { op: "watermark"; text: string; size: number; color: Rgb; opacity: number; diagonal: boolean; bold: boolean; pages: number[] }
+  | { op: "page_numbers"; style: NumberStyle; position: Position; start: number; skip_first: boolean; size: number }
+  | { op: "crop"; margins: { top: number; right: number; bottom: number; left: number }; pages: number[] }
+  | { op: "insert_blank"; at: number }
+  | { op: "repair" }
   | { op: "ocr" }
   | { op: "office"; edit: OfficeEdit };
+
+export type Level = "light" | "recommended" | "strong";
+export type NumberStyle = "plain" | "page" | "of-total" | "page-of-total";
+export type Position = "top-left" | "top-center" | "top-right" | "bottom-left" | "bottom-center" | "bottom-right";
+
+/** A checked file made by a tool, waiting for "Save as". */
+export interface Ready {
+  token: string;
+  name: string;
+  mime: string;
+  count: number;
+  message: string | null;
+}
+
+export type ExportJob =
+  | { tool: "protect"; password: string }
+  | { tool: "pictures"; pages: number[]; dpi: number; format: "jpg" | "png" }
+  | { tool: "extract_pictures" };
+
+/** The error text for a PDF that needs a password to open. */
+export const LOCKED = "This PDF is locked with a password.";
 
 export interface EditOutcome {
   doc: DocInfo;
@@ -219,4 +246,32 @@ export async function saveText(id: string): Promise<boolean> {
   if (!uri) return false;
   await invoke<void>(cmd("export_text"), { id, uri });
   return true;
+}
+
+// ---- tools that make new files ----
+
+export const prepareExport = (id: string, job: ExportJob) => invoke<Ready>(cmd("prepare_export"), { id, job });
+export const compressPictures = (uris: string[], level: Level) => invoke<Ready>(cmd("compress_pictures"), { uris, level });
+export const openLocked = (uri: string, password: string) => invoke<DocInfo>(cmd("open_locked"), { uri, password });
+export const convertToPdf = (uris: string[]) => invoke<DocInfo[]>(cmd("convert_to_pdf"), { uris });
+
+const READY_TYPES: Record<string, string> = { pdf: "PDF", zip: "ZIP archive", jpg: "JPG picture", png: "PNG picture" };
+
+/** Asks where to save a prepared file, then writes it. False if cancelled. */
+export async function savePrepared(r: Ready): Promise<boolean> {
+  const ext = r.name.split(".").pop() ?? "";
+  const uri = await pickSaveTarget({ defaultPath: r.name, filters: [{ name: READY_TYPES[ext] ?? ext, extensions: [ext] }] });
+  if (!uri) return false;
+  await invoke<void>(cmd("save_prepared"), { token: r.token, uri });
+  return true;
+}
+
+/** Files the helper can turn into PDFs. */
+export const CONVERTIBLE = ["doc", "docx", "odt", "rtf", "txt", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp", "odg", "html", "htm"];
+
+/** Picks files of the given extensions. */
+export async function pickFilesOf(name: string, extensions: string[], multiple = true): Promise<string[]> {
+  const picked = await pickFiles({ multiple, filters: [{ name, extensions }] });
+  if (!picked) return [];
+  return Array.isArray(picked) ? picked : [picked];
 }

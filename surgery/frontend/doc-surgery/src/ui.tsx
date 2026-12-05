@@ -34,6 +34,17 @@ const PATHS: Record<string, string> = {
   zoomin: "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12z M20 20l-5.5-5.5 M10 7v6 M7 10h6",
   zoomout: "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12z M20 20l-5.5-5.5 M7 10h6",
   keep: "M6 4h12v16H6z M9 12l2 2 4-4",
+  tools: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M17 14v6 M14 17h6",
+  merge: "M6 4v5a3 3 0 0 0 3 3h6a3 3 0 0 1 3 3v5 M18 4v5a3 3 0 0 1-3 3 M15 17l3 3 3-3",
+  copy: "M8 8h11v12H8z M5 16V4h11",
+  image: "M4 5h16v14H4z M4 16l5-5 4 4 3-3 4 4 M15 9h.01",
+  wrench: "M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8 7.2 20l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.5-.5-.5-2.5z",
+  sign: "M3 17c3-1 4-9 6-9s-1 9 2 9 3-5 5-5 1 4 3 4 M3 21h18",
+  stamp: "M5 19l14-14 M8 19h11 M5 9h6",
+  hash: "M9 4 7 20 M17 4l-2 16 M4 9h16 M3 15h16",
+  crop: "M6 2v16h16 M2 6h16v16",
+  lock: "M6 11h12v10H6z M9 11V7a3 3 0 0 1 6 0v4",
+  unlock: "M6 11h12v10H6z M9 11V7a3 3 0 0 1 5.8-1",
 };
 
 export function Icon({ name }: { name: keyof typeof PATHS | string }) {

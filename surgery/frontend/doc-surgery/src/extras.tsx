@@ -1,7 +1,7 @@
 // Recent files, the batch queue and the shortcut editor.
 import { useEffect, useState } from "react";
 import * as api from "./commands";
-import type { DocInfo, DocKind, Edit } from "./commands";
+import type { DocInfo, DocKind, Edit, Level } from "./commands";
 import { ACTIONS, comboOf, DEFAULT_KEYS, loadKeymap, saveKeymap, type Action } from "./keymap";
 import { Button, Dialog } from "./ui";
 
@@ -70,13 +70,15 @@ export function RecentList(props: { onOpen: (uri: string) => void }) {
 
 // ---- batch queue ----
 
-type BatchAction = "optimize" | "ocr" | "replace";
+type BatchAction = "compress" | "watermark" | "numbers" | "ocr" | "replace";
 
 export function BatchDialog(props: { docs: DocInfo[]; onClose: () => void; onDone: (doc: DocInfo) => void }) {
-  const [action, setAction] = useState<BatchAction>("optimize");
+  const [action, setAction] = useState<BatchAction>("compress");
   const [find, setFind] = useState("");
   const [w, setW] = useState("");
-  const fits = (d: DocInfo) => (action === "replace" ? d.kind !== "pdf" : d.kind === "pdf");
+  const [level, setLevel] = useState<Level>("recommended");
+  const [mark, setMark] = useState("CONFIDENTIAL");
+  const fits = (d: DocInfo) => (action === "replace" ? d.kind !== "pdf" : action === "compress" ? true : d.kind === "pdf");
   const [picked, setPicked] = useState<string[]>([]);
   const [results, setResults] = useState<Record<string, string>>({});
   const [running, setRunning] = useState(false);
@@ -87,7 +89,11 @@ export function BatchDialog(props: { docs: DocInfo[]; onClose: () => void; onDon
     for (const id of picked) {
       setResults((r) => ({ ...r, [id]: "Working…" }));
       const edit: Edit =
-        action === "replace" ? { op: "office", edit: { op: "replace", find, with: w, match_case: false } } : { op: action };
+        action === "replace" ? { op: "office", edit: { op: "replace", find, with: w, match_case: false } }
+        : action === "compress" ? { op: "compress", level }
+        : action === "watermark" ? { op: "watermark", text: mark.trim(), size: 60, color: [0.55, 0.55, 0.55], opacity: 0.3, diagonal: true, bold: true, pages: [] }
+        : action === "numbers" ? { op: "page_numbers", style: "page-of-total", position: "bottom-center", start: 1, skip_first: false, size: 11 }
+        : { op: "ocr" };
       try {
         const out = await api.applyEdit(id, edit);
         props.onDone(out.doc);
@@ -104,15 +110,29 @@ export function BatchDialog(props: { docs: DocInfo[]; onClose: () => void; onDon
       actions={<>
         <Button label="Close" onClick={props.onClose} disabled={running} />
         <Button label={running ? "Working…" : `Run on ${picked.length}`} tone="primary"
-          disabled={running || !picked.length || (action === "replace" && !find)} onClick={run} />
+          disabled={running || !picked.length || (action === "replace" && !find) || (action === "watermark" && !mark.trim())} onClick={run} />
       </>}>
       <label className="ds-field"><span>Change</span>
         <select value={action} onChange={(e) => setAction(e.target.value as BatchAction)} disabled={running}>
-          <option value="optimize">Make PDFs smaller (no quality loss)</option>
+          <option value="compress">Compress (PDF, Word, PowerPoint)</option>
+          <option value="watermark">Watermark PDFs</option>
+          <option value="numbers">Number the pages of PDFs ("Page 1 of 12")</option>
           <option value="ocr">Make scanned PDFs searchable</option>
           <option value="replace">Find and replace in Word / PowerPoint</option>
         </select>
       </label>
+      {action === "compress" && (
+        <label className="ds-field"><span>How much</span>
+          <select value={level} onChange={(e) => setLevel(e.target.value as Level)} disabled={running}>
+            <option value="light">Light (no quality loss)</option>
+            <option value="recommended">Recommended</option>
+            <option value="strong">Strong (smallest)</option>
+          </select>
+        </label>
+      )}
+      {action === "watermark" && (
+        <label className="ds-field"><span>Watermark text</span><input value={mark} maxLength={60} onChange={(e) => setMark(e.target.value)} disabled={running} /></label>
+      )}
       {action === "replace" && (
         <>
           <label className="ds-field"><span>Find</span><input value={find} onChange={(e) => setFind(e.target.value)} /></label>

@@ -1,0 +1,706 @@
+// The tools grid ("I love PDF" style) and each tool's options.
+//
+// The grid follows the mind map in docs/TOOLS.md: categories, then tools.
+// A tool that works on a document uses the open one when it fits, or asks
+// for a file first. Every tool shows only the few choices that matter, with
+// a safe default already picked.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import * as api from "./commands";
+import type { DocInfo, Edit, Level, NumberStyle, Position, Ready, Rgb } from "./commands";
+import { usePreview } from "./previews";
+import { Button, Dialog, Icon } from "./ui";
+
+export type ToolId =
+  | "merge" | "split" | "organize" | "blank" | "duplicate" | "stitch"
+  | "compress" | "compress-pictures" | "repair" | "ocr"
+  | "office-to-pdf" | "any-to-pdf"
+  | "pdf-to-word" | "pdf-to-pictures" | "extract-pictures" | "pdf-to-text"
+  | "edit-text" | "sign" | "watermark" | "numbers" | "crop"
+  | "protect" | "unlock" | "redact"
+  | "batch";
+
+/** What a tool works on: an open PDF, any open document, a Word or
+ *  PowerPoint file, or nothing (it picks its own files). */
+export type Needs = "pdf" | "doc" | "office" | "none";
+
+export interface ToolDef {
+  id: ToolId;
+  label: string;
+  desc: string;
+  icon: string;
+  needs: Needs;
+}
+
+export const CATEGORIES: { name: string; tools: ToolDef[] }[] = [
+  {
+    name: "Organize",
+    tools: [
+      { id: "merge", label: "Merge", desc: "Join PDFs and pictures into one PDF", icon: "merge", needs: "none" },
+      { id: "split", label: "Split", desc: "Every few pages, or by page ranges", icon: "split", needs: "pdf" },
+      { id: "organize", label: "Organize pages", desc: "Move, turn, remove or keep pages", icon: "pages", needs: "pdf" },
+      { id: "blank", label: "Insert blank page", desc: "An empty page anywhere", icon: "plus", needs: "pdf" },
+      { id: "duplicate", label: "Duplicate page", desc: "A copy right after the page", icon: "copy", needs: "pdf" },
+      { id: "stitch", label: "Photos to PDF", desc: "JPG and PNG pictures as pages", icon: "image", needs: "none" },
+    ],
+  },
+  {
+    name: "Optimize",
+    tools: [
+      { id: "compress", label: "Compress", desc: "PDF, Word or PowerPoint: smaller file", icon: "shrink", needs: "doc" },
+      { id: "compress-pictures", label: "Compress pictures", desc: "JPG and PNG files, one or many", icon: "image", needs: "none" },
+      { id: "repair", label: "Repair PDF", desc: "Rebuild a damaged PDF", icon: "wrench", needs: "pdf" },
+      { id: "ocr", label: "Make searchable", desc: "Read scanned pages (OCR)", icon: "scan", needs: "pdf" },
+    ],
+  },
+  {
+    name: "Convert to PDF",
+    tools: [
+      { id: "office-to-pdf", label: "Word / PowerPoint to PDF", desc: "The open document as a PDF", icon: "pages", needs: "office" },
+      { id: "any-to-pdf", label: "Excel, ODF and more to PDF", desc: "xlsx, ods, odt, rtf, txt, html, old Office", icon: "open", needs: "none" },
+    ],
+  },
+  {
+    name: "Convert from PDF",
+    tools: [
+      { id: "pdf-to-word", label: "PDF to Word", desc: "An editable Word copy", icon: "text", needs: "pdf" },
+      { id: "pdf-to-pictures", label: "PDF to JPG / PNG", desc: "Each page as a picture", icon: "image", needs: "pdf" },
+      { id: "extract-pictures", label: "Extract pictures", desc: "Every picture stored inside", icon: "image", needs: "pdf" },
+      { id: "pdf-to-text", label: "PDF to text", desc: "All the text as a .txt file", icon: "text", needs: "doc" },
+    ],
+  },
+  {
+    name: "Edit",
+    tools: [
+      { id: "edit-text", label: "Edit text", desc: "Change any line, like a text box", icon: "text", needs: "pdf" },
+      { id: "sign", label: "Sign", desc: "Draw your signature once, place it", icon: "sign", needs: "pdf" },
+      { id: "watermark", label: "Watermark", desc: "See-through text across pages", icon: "stamp", needs: "pdf" },
+      { id: "numbers", label: "Page numbers", desc: "1, Page 1, 1 of 12…", icon: "hash", needs: "pdf" },
+      { id: "crop", label: "Crop", desc: "Trim the page edges", icon: "crop", needs: "pdf" },
+    ],
+  },
+  {
+    name: "Security",
+    tools: [
+      { id: "protect", label: "Protect", desc: "Save a copy that needs a password", icon: "lock", needs: "pdf" },
+      { id: "unlock", label: "Unlock", desc: "Open a locked PDF with its password", icon: "unlock", needs: "none" },
+      { id: "redact", label: "Redact", desc: "Black out private details for good", icon: "redact", needs: "pdf" },
+    ],
+  },
+  {
+    name: "Batch",
+    tools: [
+      { id: "batch", label: "Batch", desc: "One change on many open documents", icon: "pages", needs: "none" },
+    ],
+  },
+];
+
+export const TOOL: Record<ToolId, ToolDef> = Object.fromEntries(
+  CATEGORIES.flatMap((c) => c.tools).map((t) => [t.id, t]),
+) as Record<ToolId, ToolDef>;
+
+export function fits(needs: Needs, doc: DocInfo | null): boolean {
+  if (!doc) return needs === "none";
+  if (needs === "pdf") return doc.kind === "pdf";
+  if (needs === "office") return doc.kind !== "pdf";
+  return true;
+}
+
+export function ToolsGrid(props: { onPick: (t: ToolId) => void; disabled?: boolean }) {
+  return (
+    <div className="ds-tools">
+      {CATEGORIES.map((c) => (
+        <section key={c.name} className="ds-tools-cat" aria-labelledby={`ds-cat-${c.name}`}>
+          <h2 id={`ds-cat-${c.name}`}>{c.name}</h2>
+          <div className="ds-tools-row">
+            {c.tools.map((t) => (
+              <button key={t.id} type="button" className="ds-tool-card" disabled={props.disabled} onClick={() => props.onPick(t.id)}>
+                <Icon name={t.icon} />
+                <span className="ds-tool-label">{t.label}</span>
+                <span className="ds-tool-desc">{t.desc}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+// ---- page lists ----
+
+/** "1-3, 5" → [0, 1, 2, 4]. Empty text → [] (every page). An error text
+ *  when a part is not understood or out of range. */
+export function parsePages(text: string, count: number): number[] | string {
+  const out: number[] = [];
+  for (const part of text.split(/[,;\s]+/).filter(Boolean)) {
+    const m = part.match(/^(\d+)(?:-(\d+))?$/);
+    if (!m) return `"${part}" is not a page or a range like 2-5`;
+    const a = Number(m[1]);
+    const b = m[2] ? Number(m[2]) : a;
+    if (a < 1 || b < a || b > count) return `pages go from 1 to ${count}`;
+    for (let p = a; p <= b; p++) if (!out.includes(p - 1)) out.push(p - 1);
+  }
+  return out;
+}
+
+function PagesField(props: { count: number; value: string; onChange: (v: string) => void; label?: string }) {
+  const parsed = parsePages(props.value, props.count);
+  return (
+    <label className="ds-field">
+      <span>{props.label ?? "Pages"} <span className="ds-muted">(empty = all {props.count})</span></span>
+      <input inputMode="numeric" placeholder="for example 1-3, 5" value={props.value} onChange={(e) => props.onChange(e.target.value)} />
+      {typeof parsed === "string" && <span className="ds-error-text">{parsed}</span>}
+    </label>
+  );
+}
+
+function Choice<T extends string | number>(props: {
+  label: string;
+  value: T;
+  options: { value: T; label: string; hint?: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <fieldset className="ds-choice">
+      <legend>{props.label}</legend>
+      {props.options.map((o) => (
+        <label key={String(o.value)} className={`ds-choice-opt${o.value === props.value ? " ds-choice-on" : ""}`}>
+          <input type="radio" checked={o.value === props.value} onChange={() => props.onChange(o.value)} />
+          <span className="ds-choice-label">{o.label}</span>
+          {o.hint && <span className="ds-choice-hint">{o.hint}</span>}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function Num(props: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; step?: number; unit?: string }) {
+  return (
+    <label className="ds-field ds-num">
+      <span>{props.label}{props.unit ? ` (${props.unit})` : ""}</span>
+      <input type="number" inputMode="decimal" min={props.min} max={props.max} step={props.step ?? 1} value={props.value}
+        onChange={(e) => props.onChange(Math.min(props.max, Math.max(props.min, Number(e.target.value) || 0)))} />
+    </label>
+  );
+}
+
+// ---- the dialog for one tool ----
+
+export interface ToolContext {
+  doc: DocInfo;
+  edit: (e: Edit, done?: string) => Promise<boolean>;
+  run: <T>(label: string, job: () => Promise<T>) => Promise<T | undefined>;
+  toast: (text: string, tone?: "info" | "error") => void;
+  addDocs: (docs: DocInfo[]) => void;
+  onClose: () => void;
+}
+
+/** Saves a prepared file and says what happened. */
+export async function offerSave(ctx: Pick<ToolContext, "run" | "toast">, ready: Ready | undefined) {
+  if (!ready) return;
+  const saved = await ctx.run("Saving…", () => api.savePrepared(ready));
+  if (saved) ctx.toast([ready.message, `Saved ${ready.name.endsWith(".zip") ? `a ZIP of ${ready.count} files` : "as a new file"}.`].filter(Boolean).join(" "));
+}
+
+export function ToolDialog(props: ToolContext & { tool: ToolId }) {
+  const t = TOOL[props.tool];
+  const body = (() => {
+    switch (props.tool) {
+      case "compress": return <CompressTool {...props} />;
+      case "split": return <SplitTool {...props} />;
+      case "blank": return <BlankTool {...props} />;
+      case "duplicate": return <DuplicateTool {...props} />;
+      case "watermark": return <WatermarkTool {...props} />;
+      case "numbers": return <NumbersTool {...props} />;
+      case "crop": return <CropTool {...props} />;
+      case "protect": return <ProtectTool {...props} />;
+      case "pdf-to-pictures": return <PicturesTool {...props} />;
+      case "sign": return <SignTool {...props} />;
+      default: return null;
+    }
+  })();
+  if (!body) return null;
+  return <div className="ds-tool-dialog" data-tool={t.id}>{body}</div>;
+}
+
+/** The common frame: title, options, and Cancel / the main action. */
+function Frame(props: { ctx: ToolContext; title: string; action: string; ok: boolean; onRun: () => Promise<unknown>; children: ReactNode; wide?: boolean }) {
+  const [working, setWorking] = useState(false);
+  const go = async () => {
+    setWorking(true);
+    try {
+      const done = await props.onRun();
+      if (done !== false) props.ctx.onClose();
+    } finally {
+      setWorking(false);
+    }
+  };
+  return (
+    <Dialog title={props.title} onClose={props.ctx.onClose}
+      actions={<>
+        <Button label="Cancel" onClick={props.ctx.onClose} disabled={working} />
+        <Button label={props.action} tone="primary" onClick={go} disabled={!props.ok || working} />
+      </>}>
+      <div className={props.wide ? "ds-tool-body ds-tool-wide" : "ds-tool-body"}>{props.children}</div>
+    </Dialog>
+  );
+}
+
+function CompressTool(ctx: ToolContext) {
+  const [level, setLevel] = useState<Level>("recommended");
+  const what = ctx.doc.kind === "pdf" ? "pages and text" : "text and layout";
+  return (
+    <Frame ctx={ctx} title={`Compress ${ctx.doc.name}`} action="Compress" ok onRun={() => ctx.edit({ op: "compress", level })}>
+      <Choice label="How much" value={level} onChange={setLevel} options={[
+        { value: "light", label: "Light", hint: "No quality loss at all. Saves less." },
+        { value: "recommended", label: "Recommended", hint: "Photos stay sharp on screen and in print. Usually much smaller." },
+        { value: "strong", label: "Strong", hint: "Smallest file. Photos are good for reading on screen." },
+      ]} />
+      <p className="ds-small">The {what} stay exactly the same. You see the new size when it is done, and Undo brings the old one back.</p>
+    </Frame>
+  );
+}
+
+function SplitTool(ctx: ToolContext) {
+  const n = ctx.doc.pages;
+  const [mode, setMode] = useState<"every" | "ranges">("every");
+  const [every, setEvery] = useState(1);
+  const [ranges, setRanges] = useState("");
+  const parts = useMemo((): [number, number][] | string => {
+    if (mode === "every") {
+      const out: [number, number][] = [];
+      for (let a = 0; a < n; a += every) out.push([a, Math.min(n, a + every)]);
+      return out;
+    }
+    const out: [number, number][] = [];
+    for (const part of ranges.split(/[,;\s]+/).filter(Boolean)) {
+      const m = part.match(/^(\d+)(?:-(\d+))?$/);
+      if (!m) return `"${part}" is not a page or a range like 2-5`;
+      const a = Number(m[1]);
+      const b = m[2] ? Number(m[2]) : a;
+      if (a < 1 || b < a || b > n) return `pages go from 1 to ${n}`;
+      out.push([a - 1, b]);
+    }
+    return out.length ? out : "type the ranges, for example 1-3, 4-8";
+  }, [mode, every, ranges, n]);
+  const ok = typeof parts !== "string" && parts.length > 0 && !(parts.length === 1 && parts[0][0] === 0 && parts[0][1] === n);
+  return (
+    <Frame ctx={ctx} title={`Split ${ctx.doc.name}`} action={typeof parts === "string" ? "Split" : `Make ${parts.length} PDFs`} ok={ok}
+      onRun={async () => {
+        if (typeof parts === "string") return false;
+        const docs = await ctx.run("Splitting…", () => api.splitDocument(ctx.doc.id, parts));
+        if (!docs) return false;
+        ctx.addDocs(docs);
+        ctx.toast(`Made ${docs.length} new PDFs. The original tab is unchanged.`);
+      }}>
+      <Choice label="Split" value={mode} onChange={setMode} options={[
+        { value: "every", label: "Every few pages" },
+        { value: "ranges", label: "By page ranges" },
+      ]} />
+      {mode === "every"
+        ? <Num label="Pages in each part" value={every} min={1} max={Math.max(1, n - 1)} onChange={setEvery} />
+        : (
+          <label className="ds-field"><span>Ranges, one part each</span>
+            <input inputMode="numeric" placeholder="1-3, 4-8, 9" value={ranges} onChange={(e) => setRanges(e.target.value)} />
+          </label>
+        )}
+      <p className={typeof parts === "string" && mode === "ranges" && ranges ? "ds-error-text" : "ds-small"}>
+        {typeof parts === "string" ? parts : `${parts.length} part${parts.length === 1 ? "" : "s"}: ${parts.slice(0, 6).map(([a, b]) => (b - a === 1 ? `${a + 1}` : `${a + 1}–${b}`)).join(", ")}${parts.length > 6 ? "…" : ""}`}
+      </p>
+    </Frame>
+  );
+}
+
+function BlankTool(ctx: ToolContext) {
+  const n = ctx.doc.pages;
+  const [at, setAt] = useState(n);
+  return (
+    <Frame ctx={ctx} title="Insert a blank page" action="Insert" ok
+      onRun={() => ctx.edit({ op: "insert_blank", at }, at === n ? "Added a blank page at the end." : `Added a blank page before page ${at + 1}.`)}>
+      <label className="ds-field"><span>Where</span>
+        <select value={at} onChange={(e) => setAt(Number(e.target.value))}>
+          {Array.from({ length: n }, (_, i) => <option key={i} value={i}>Before page {i + 1}</option>)}
+          <option value={n}>At the end</option>
+        </select>
+      </label>
+      <p className="ds-small">The new page is the same size as the page next to it.</p>
+    </Frame>
+  );
+}
+
+function DuplicateTool(ctx: ToolContext) {
+  const n = ctx.doc.pages;
+  const [page, setPage] = useState(0);
+  const [copies, setCopies] = useState(1);
+  return (
+    <Frame ctx={ctx} title="Duplicate a page" action="Duplicate" ok
+      onRun={() => {
+        const order = Array.from({ length: n }, (_, i) => i).flatMap((i) => (i === page ? Array(copies + 1).fill(i) : [i]));
+        return ctx.edit({ op: "keep", pages: order }, `Page ${page + 1} now appears ${copies + 1} times in a row.`);
+      }}>
+      <label className="ds-field"><span>Page</span>
+        <select value={page} onChange={(e) => setPage(Number(e.target.value))}>
+          {Array.from({ length: n }, (_, i) => <option key={i} value={i}>Page {i + 1}</option>)}
+        </select>
+      </label>
+      <Num label="Copies" value={copies} min={1} max={20} onChange={setCopies} />
+    </Frame>
+  );
+}
+
+const MARK_COLORS: { name: string; rgb: Rgb; css: string }[] = [
+  { name: "Grey", rgb: [0.55, 0.55, 0.55], css: "#8c8c8c" },
+  { name: "Red", rgb: [0.8, 0.1, 0.1], css: "#cc1a1a" },
+  { name: "Blue", rgb: [0.1, 0.25, 0.7], css: "#1a40b3" },
+  { name: "Black", rgb: [0, 0, 0], css: "#000000" },
+];
+
+function WatermarkTool(ctx: ToolContext) {
+  const [text, setText] = useState("CONFIDENTIAL");
+  const [opacity, setOpacity] = useState(30);
+  const [size, setSize] = useState(60);
+  const [diagonal, setDiagonal] = useState(true);
+  const [color, setColor] = useState(0);
+  const [pages, setPages] = useState("");
+  const parsed = parsePages(pages, ctx.doc.pages);
+  const c = MARK_COLORS[color];
+  return (
+    <Frame ctx={ctx} title="Watermark" action="Add watermark" ok={!!text.trim() && typeof parsed !== "string"}
+      onRun={() => typeof parsed === "string" ? Promise.resolve(false) : ctx.edit(
+        { op: "watermark", text: text.trim(), size, color: c.rgb, opacity: opacity / 100, diagonal, bold: true, pages: parsed },
+        "Watermark added. Undo takes it off again.")}>
+      <label className="ds-field"><span>Text</span>
+        <input value={text} maxLength={60} onChange={(e) => setText(e.target.value)} />
+      </label>
+      <div className="ds-mark-preview" aria-hidden="true">
+        <span style={{ color: c.css, opacity: opacity / 100, transform: diagonal ? "rotate(-45deg)" : undefined, fontSize: `${Math.max(12, size / 2.2)}px` }}>{text}</span>
+      </div>
+      <div className="ds-row">
+        <fieldset className="ds-choice ds-swatches">
+          <legend>Colour</legend>
+          {MARK_COLORS.map((m, i) => (
+            <label key={m.name} className={`ds-swatch${i === color ? " ds-pressed" : ""}`} title={m.name}>
+              <input type="radio" className="ds-sr" checked={i === color} onChange={() => setColor(i)} aria-label={m.name} />
+              <span style={{ background: m.css }} />
+            </label>
+          ))}
+        </fieldset>
+        <label className="ds-check"><input type="checkbox" checked={diagonal} onChange={(e) => setDiagonal(e.target.checked)} />Corner to corner</label>
+      </div>
+      <label className="ds-field"><span>See-through: {100 - opacity}%</span>
+        <input type="range" min={10} max={100} step={5} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
+      </label>
+      <label className="ds-field"><span>Size: {size} pt</span>
+        <input type="range" min={20} max={140} step={4} value={size} onChange={(e) => setSize(Number(e.target.value))} />
+      </label>
+      <PagesField count={ctx.doc.pages} value={pages} onChange={setPages} />
+      <p className="ds-small">It shrinks to fit when the text is long. Letters outside Western European ones are not possible yet.</p>
+    </Frame>
+  );
+}
+
+const POSITIONS: { value: Position; label: string }[] = [
+  { value: "top-left", label: "Top left" }, { value: "top-center", label: "Top middle" }, { value: "top-right", label: "Top right" },
+  { value: "bottom-left", label: "Bottom left" }, { value: "bottom-center", label: "Bottom middle" }, { value: "bottom-right", label: "Bottom right" },
+];
+
+function NumbersTool(ctx: ToolContext) {
+  const [style, setStyle] = useState<NumberStyle>("plain");
+  const [position, setPosition] = useState<Position>("bottom-center");
+  const [start, setStart] = useState(1);
+  const [skipFirst, setSkipFirst] = useState(false);
+  const [size, setSize] = useState(11);
+  const total = start + ctx.doc.pages - (skipFirst ? 1 : 0) - 1;
+  const sample = (n: number) => ({ plain: `${n}`, page: `Page ${n}`, "of-total": `${n} of ${total}`, "page-of-total": `Page ${n} of ${total}` })[style];
+  return (
+    <Frame ctx={ctx} title="Page numbers" action="Add numbers" ok
+      onRun={() => ctx.edit({ op: "page_numbers", style, position, start, skip_first: skipFirst, size }, "Page numbers added.")}>
+      <Choice label="Look" value={style} onChange={setStyle} options={[
+        { value: "plain", label: `${start}` },
+        { value: "page", label: `Page ${start}` },
+        { value: "of-total", label: `${start} of ${total}` },
+        { value: "page-of-total", label: `Page ${start} of ${total}` },
+      ]} />
+      <fieldset className="ds-choice ds-positions">
+        <legend>Where</legend>
+        <div className="ds-pos-page">
+          {POSITIONS.map((p) => (
+            <label key={p.value} className={`ds-pos ds-pos-${p.value}${p.value === position ? " ds-choice-on" : ""}`} title={p.label}>
+              <input type="radio" className="ds-sr" checked={p.value === position} onChange={() => setPosition(p.value)} aria-label={p.label} />
+              <span className="ds-pos-mark">{p.value === position ? sample(start) : ""}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="ds-row">
+        <Num label="First number" value={start} min={1} max={9999} onChange={setStart} />
+        <label className="ds-field"><span>Size</span>
+          <select value={size} onChange={(e) => setSize(Number(e.target.value))}>
+            <option value={9}>Small</option><option value={11}>Normal</option><option value={14}>Large</option>
+          </select>
+        </label>
+      </div>
+      <label className="ds-check"><input type="checkbox" checked={skipFirst} onChange={(e) => setSkipFirst(e.target.checked)} />No number on the first page (a cover)</label>
+    </Frame>
+  );
+}
+
+const MM = 72 / 25.4;
+
+function CropTool(ctx: ToolContext) {
+  const [m, setM] = useState({ top: 10, right: 10, bottom: 10, left: 10 });
+  const [pages, setPages] = useState("");
+  const parsed = parsePages(pages, ctx.doc.pages);
+  const first = typeof parsed === "string" || !parsed.length ? 0 : parsed[0];
+  const size = ctx.doc.sizes[first] ?? { width: 612, height: 792 };
+  const preview = usePreview(ctx.doc.id, ctx.doc.version, first, 640);
+  const pct = (mm: number, of: number) => `${Math.min(45, (mm * MM * 100) / of)}%`;
+  const left = size.width - (m.left + m.right) * MM;
+  const tall = size.height - (m.top + m.bottom) * MM;
+  const ok = typeof parsed !== "string" && left >= 72 && tall >= 72 && m.top + m.right + m.bottom + m.left > 0;
+  const set = (k: keyof typeof m) => (v: number) => setM((x) => ({ ...x, [k]: v }));
+  return (
+    <Frame ctx={ctx} title="Crop" action="Crop" ok={ok} wide
+      onRun={() => typeof parsed === "string" ? Promise.resolve(false) : ctx.edit(
+        { op: "crop", margins: { top: m.top * MM, right: m.right * MM, bottom: m.bottom * MM, left: m.left * MM }, pages: parsed },
+        "Cropped. Nothing was deleted: Undo shows the edges again.")}>
+      <div className="ds-crop">
+        <div className="ds-crop-page" style={{ aspectRatio: `${size.width} / ${size.height}`, width: `min(100%, calc(58vh * ${size.width / size.height}))` }}>
+          {preview.url && <img src={preview.url} alt={`Page ${first + 1}`} />}
+          <div className="ds-crop-keep" style={{ top: pct(m.top, size.height), right: pct(m.right, size.width), bottom: pct(m.bottom, size.height), left: pct(m.left, size.width) }} />
+        </div>
+        <div className="ds-crop-fields">
+          <Num label="Top" unit="mm" value={m.top} min={0} max={200} onChange={set("top")} />
+          <Num label="Bottom" unit="mm" value={m.bottom} min={0} max={200} onChange={set("bottom")} />
+          <Num label="Left" unit="mm" value={m.left} min={0} max={200} onChange={set("left")} />
+          <Num label="Right" unit="mm" value={m.right} min={0} max={200} onChange={set("right")} />
+        </div>
+      </div>
+      <PagesField count={ctx.doc.pages} value={pages} onChange={setPages} />
+      {!ok && typeof parsed !== "string" && <p className="ds-error-text">These margins leave almost nothing of the page.</p>}
+    </Frame>
+  );
+}
+
+function ProtectTool(ctx: ToolContext) {
+  const [a, setA] = useState("");
+  const [b, setB] = useState("");
+  const [show, setShow] = useState(false);
+  const ok = a.length >= 4 && a === b;
+  return (
+    <Frame ctx={ctx} title="Protect with a password" action="Make protected copy" ok={ok}
+      onRun={async () => offerSave(ctx, await ctx.run("Protecting…", () => api.prepareExport(ctx.doc.id, { tool: "protect", password: a })))}>
+      <label className="ds-field"><span>Password</span>
+        <input type={show ? "text" : "password"} autoComplete="new-password" value={a} onChange={(e) => setA(e.target.value)} />
+      </label>
+      <label className="ds-field"><span>Type it again</span>
+        <input type={show ? "text" : "password"} autoComplete="new-password" value={b} onChange={(e) => setB(e.target.value)} />
+      </label>
+      <label className="ds-check"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />Show password</label>
+      {a.length > 0 && a.length < 4 && <p className="ds-error-text">Use at least 4 characters.</p>}
+      {b.length > 0 && a !== b && <p className="ds-error-text">The two passwords are not the same.</p>}
+      <p className="ds-small">Strong AES-256 encryption. The copy is saved as a new file; the document open here stays unlocked so you can keep working. A forgotten password cannot be recovered.</p>
+    </Frame>
+  );
+}
+
+function PicturesTool(ctx: ToolContext) {
+  const [format, setFormat] = useState<"jpg" | "png">("jpg");
+  const [dpi, setDpi] = useState(150);
+  const [pages, setPages] = useState("");
+  const parsed = parsePages(pages, ctx.doc.pages);
+  const count = typeof parsed === "string" ? 0 : parsed.length || ctx.doc.pages;
+  return (
+    <Frame ctx={ctx} title="PDF to pictures" action={count > 1 ? `Make ${count} pictures (ZIP)` : "Make picture"} ok={typeof parsed !== "string"}
+      onRun={async () => typeof parsed === "string" ? false : offerSave(ctx,
+        await ctx.run(`Drawing ${count} page${count === 1 ? "" : "s"}…`, () => api.prepareExport(ctx.doc.id, { tool: "pictures", pages: parsed, dpi, format })))}>
+      <Choice label="Type" value={format} onChange={setFormat} options={[
+        { value: "jpg", label: "JPG", hint: "Smaller; best for photos and sharing" },
+        { value: "png", label: "PNG", hint: "Sharp text and lines; larger" },
+      ]} />
+      <Choice label="Quality" value={dpi} onChange={setDpi} options={[
+        { value: 72, label: "Screen", hint: "72 dpi" },
+        { value: 150, label: "Normal", hint: "150 dpi" },
+        { value: 300, label: "Print", hint: "300 dpi" },
+      ]} />
+      <PagesField count={ctx.doc.pages} value={pages} onChange={setPages} />
+    </Frame>
+  );
+}
+
+// ---- signature ----
+
+/** A signature drawn once, kept on this device only: strokes in a box
+ *  1 wide and `h` tall. */
+interface Signature {
+  h: number;
+  strokes: [number, number][][];
+}
+const SIGNATURE_KEY = "ds-signature";
+
+function loadSignature(): Signature | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SIGNATURE_KEY) ?? "null") as Signature | null;
+    return s && Array.isArray(s.strokes) && s.strokes.length ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+function SignaturePad(props: { onDone: (s: Signature) => void; onCancel?: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [strokes, setStrokes] = useState<[number, number][][]>([]);
+  const drawing = useRef<[number, number][] | null>(null);
+  const redraw = (list: [number, number][][]) => {
+    const c = ref.current;
+    if (!c) return;
+    const g = c.getContext("2d")!;
+    g.clearRect(0, 0, c.width, c.height);
+    g.lineWidth = 3 * (c.width / c.clientWidth || 1);
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    g.strokeStyle = "#13235b";
+    for (const s of list) {
+      g.beginPath();
+      s.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      if (s.length === 1) g.lineTo(s[0][0] + 0.5, s[0][1] + 0.5);
+      g.stroke();
+    }
+  };
+  useEffect(() => redraw(strokes), [strokes]);
+  const at = (e: React.PointerEvent): [number, number] => {
+    const c = ref.current!;
+    const r = c.getBoundingClientRect();
+    return [((e.clientX - r.left) * c.width) / r.width, ((e.clientY - r.top) * c.height) / r.height];
+  };
+  const finish = () => {
+    const pts = strokes.flat();
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
+    const w = Math.max(1, Math.max(...xs) - x0);
+    props.onDone({ h: Math.max(1, Math.max(...ys) - y0) / w, strokes: strokes.map((s) => s.map(([x, y]) => [(x - x0) / w, (y - y0) / w])) });
+  };
+  return (
+    <div className="ds-sign-pad">
+      <canvas ref={ref} width={1200} height={440} aria-label="Signature pad: draw your signature with a finger or pen"
+        onPointerDown={(e) => {
+          (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
+          drawing.current = [at(e)];
+          setStrokes((s) => [...s, drawing.current!]);
+        }}
+        onPointerMove={(e) => {
+          if (!drawing.current) return;
+          drawing.current.push(at(e));
+          redraw([...strokes.slice(0, -1), drawing.current]);
+        }}
+        onPointerUp={() => {
+          drawing.current = null;
+          setStrokes((s) => [...s]);
+        }} />
+      <div className="ds-row">
+        <span className="ds-small ds-grow">Sign above the line. It is kept on this tablet only.</span>
+        <Button label="Clear" onClick={() => setStrokes([])} disabled={!strokes.length} />
+        {props.onCancel && <Button label="Cancel" onClick={props.onCancel} />}
+        <Button label="Use this signature" tone="primary" onClick={finish} disabled={!strokes.length} />
+      </div>
+    </div>
+  );
+}
+
+function SignTool(ctx: ToolContext) {
+  const [sig, setSig] = useState<Signature | null>(loadSignature);
+  const [drawing, setDrawing] = useState(!sig);
+  const [page, setPage] = useState(ctx.doc.pages - 1);
+  const size = ctx.doc.sizes[page] ?? { width: 612, height: 792 };
+  const [width, setWidth] = useState(150);
+  const [at, setAt] = useState<[number, number] | null>(null);
+  const preview = usePreview(ctx.doc.id, ctx.doc.version, page, 768);
+  useEffect(() => setAt(null), [page]);
+  // Default spot: lower right, where signatures usually go.
+  const spot: [number, number] = at ?? [size.width - width - 54, size.height - (sig ? sig.h * width : 50) - 90];
+  const place = (e: React.MouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * size.width;
+    const y = ((e.clientY - r.top) / r.height) * size.height;
+    setAt([Math.max(0, Math.min(size.width - width, x - width / 2)), Math.max(0, y - ((sig?.h ?? 0.3) * width) / 2)]);
+  };
+  if (drawing || !sig) {
+    return (
+      <Dialog title="Draw your signature" onClose={ctx.onClose} actions={null}>
+        <SignaturePad onCancel={sig ? () => setDrawing(false) : ctx.onClose} onDone={(s) => {
+          try { localStorage.setItem(SIGNATURE_KEY, JSON.stringify(s)); } catch { /* fine: used once */ }
+          setSig(s);
+          setDrawing(false);
+        }} />
+      </Dialog>
+    );
+  }
+  const strokes = sig.strokes.map((s) => s.map(([x, y]) => [spot[0] + x * width, spot[1] + y * width] as [number, number]));
+  const pen = Math.max(0.8, width / 110);
+  return (
+    <Frame ctx={ctx} title="Sign" action="Place signature" ok wide
+      onRun={() => ctx.edit({ op: "markup", ops: [{ kind: "ink", page, strokes, color: [0.07, 0.14, 0.36], width: pen }] }, "Signed. Undo takes it off again.")}>
+      <div className="ds-sign">
+        <div className="ds-sign-page" style={{ aspectRatio: `${size.width} / ${size.height}`, width: `min(100%, calc(58vh * ${size.width / size.height}))` }} onClick={place}
+          role="button" aria-label="Tap where the signature should go">
+          {preview.url && <img src={preview.url} alt={`Page ${page + 1}`} />}
+          <svg viewBox={`0 0 ${size.width} ${size.height}`} className="ds-sign-ink" aria-hidden="true">
+            {strokes.map((s, i) => <polyline key={i} points={s.map((p) => p.join(",")).join(" ")} fill="none" stroke="#13235b" strokeWidth={pen} strokeLinecap="round" strokeLinejoin="round" />)}
+          </svg>
+        </div>
+        <div className="ds-sign-side">
+          <label className="ds-field"><span>Page</span>
+            <select value={page} onChange={(e) => setPage(Number(e.target.value))}>
+              {Array.from({ length: ctx.doc.pages }, (_, i) => <option key={i} value={i}>Page {i + 1}</option>)}
+            </select>
+          </label>
+          <label className="ds-field"><span>Size</span>
+            <input type="range" min={60} max={320} step={10} value={width} onChange={(e) => setWidth(Number(e.target.value))} />
+          </label>
+          <p className="ds-small">Tap the page where it should go.</p>
+          <Button label="Draw a new signature" onClick={() => setDrawing(true)} />
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+/** Asks for a password; resolves with it, or null when cancelled. */
+export function PasswordPrompt(props: { name: string; wrong: boolean; onDone: (pw: string | null) => void }) {
+  const [pw, setPw] = useState("");
+  return (
+    <Dialog title={`${props.name} is locked`} onClose={() => props.onDone(null)}
+      actions={<>
+        <Button label="Cancel" onClick={() => props.onDone(null)} />
+        <Button label="Open" tone="primary" disabled={!pw} onClick={() => props.onDone(pw)} />
+      </>}>
+      <label className="ds-field"><span>Password</span>
+        <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && pw && props.onDone(pw)} />
+      </label>
+      {props.wrong && <p className="ds-error-text">That password is not right. Try again.</p>}
+      <p className="ds-small">An unlocked copy opens here. The locked file itself is not changed.</p>
+    </Dialog>
+  );
+}
+
+// ---- tools that do not need an open document ----
+
+export function CompressPicturesDialog(props: Pick<ToolContext, "run" | "toast" | "onClose">) {
+  const [level, setLevel] = useState<Level>("recommended");
+  return (
+    <Frame ctx={props as ToolContext} title="Compress pictures" action="Pick pictures" ok
+      onRun={async () => {
+        const uris = await api.pickPictures().catch(() => [] as string[]);
+        if (!uris.length) return false;
+        await offerSave(props, await props.run(`Compressing ${uris.length} picture${uris.length === 1 ? "" : "s"}…`, () => api.compressPictures(uris, level)));
+      }}>
+      <Choice label="How much" value={level} onChange={setLevel} options={[
+        { value: "recommended", label: "Recommended", hint: "Long side up to 1800 px. Looks the same on screen." },
+        { value: "strong", label: "Strong", hint: "Long side up to 1100 px. Smallest files." },
+      ]} />
+      <p className="ds-small">JPG stays JPG and PNG stays PNG (see-through parts are kept). Phone photos stay the right way up. Several pictures are saved together as one ZIP; your originals are not changed.</p>
+    </Frame>
+  );
+}

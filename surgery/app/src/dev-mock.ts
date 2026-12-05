@@ -5,7 +5,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 
 interface TL { rect: [number, number, number, number]; ascent: number; text: string; size: number; color: [number, number, number]; family: "sans" | "serif" | "mono"; bold: boolean; italic: boolean; font: string }
-interface Page { label: string; rot: number; marks: number; texts?: TL[] }
+interface Page { label: string; rot: number; marks: number; texts?: TL[]; stamp?: string; number?: string }
 const CSSF = { sans: "Helvetica, Arial, sans-serif", serif: "'Times New Roman', serif", mono: "'Courier New', monospace" };
 const cssFont = (t: Omit<TL, "rect" | "text" | "font" | "ascent" | "color">, px: number) => `${t.italic ? "italic " : ""}${t.bold ? "bold " : ""}${px}px ${CSSF[t.family]}`;
 function line(text: string, x: number, base: number, style: Omit<TL, "rect" | "text" | "font" | "ascent">, ascent?: number): TL {
@@ -89,6 +89,24 @@ async function render(d: Doc, page: number, width: number): Promise<ArrayBuffer>
   }
   g.fillStyle = "#9aa7ae";
   for (let i = 0; i < 16; i++) g.fillRect(w * 0.08, h * (0.22 + i * 0.04), w * (0.84 - (i % 4) * 0.1), Math.max(2, h * 0.008));
+  if (p.stamp) {
+    g.save();
+    g.globalAlpha = 0.3;
+    g.fillStyle = "#8c8c8c";
+    g.font = `bold ${Math.round(w / 9)}px Helvetica, sans-serif`;
+    g.translate(w / 2, h / 2);
+    g.rotate(-Math.atan(h / w));
+    g.textAlign = "center";
+    g.fillText(p.stamp, 0, 0);
+    g.restore();
+  }
+  if (p.number) {
+    g.fillStyle = "#1a1a1a";
+    g.font = `${Math.round(w / 55)}px Helvetica, sans-serif`;
+    g.textAlign = "center";
+    g.fillText(p.number, w / 2, h - 28 * k);
+    g.textAlign = "start";
+  }
   if (p.marks) {
     g.fillStyle = "#0f6b75";
     g.font = `${Math.round(w / 30)}px sans-serif`;
@@ -132,7 +150,7 @@ export function installDevMock() {
     };
     switch (cmd) {
       case "plugin:dialog|open":
-        return ["content://mock/Scanned form.pdf"];
+        return (window as any).__pick ?? ["content://mock/Scanned form.pdf"];
       case "plugin:dialog|save":
         return "content://mock/saved.pdf";
       case "plugin:doc-surgery|engine_info":
@@ -170,7 +188,28 @@ export function installDevMock() {
       }
       case "plugin:doc-surgery|list_documents":
         return docs.map(info);
+      case "plugin:doc-surgery|prepare_export": {
+        const d = find(args.id);
+        const stem = d.name.replace(/\.[^.]+$/, "");
+        const j = args.job;
+        if (j.tool === "protect") return { token: "t1.pdf", name: `${stem} (protected).pdf`, mime: "application/pdf", count: 1, message: null };
+        if (j.tool === "pictures") {
+          const n = j.pages.length || d.versions[d.current].length;
+          return { token: "t2", name: n === 1 ? `${stem} page ${j.pages[0] + 1}.${j.format}` : `${stem} pages.zip`, mime: "", count: n, message: null };
+        }
+        return { token: "t3.zip", name: `${stem} pictures.zip`, mime: "application/zip", count: 4, message: "Found 4 picture(s)." };
+      }
+      case "plugin:doc-surgery|compress_pictures":
+        return { token: "t4.zip", name: args.uris.length === 1 ? "photo (compressed).jpg" : "Pictures (compressed).zip", mime: "", count: args.uris.length, message: "8.4 MB → 1.1 MB (87% smaller)." };
+      case "plugin:doc-surgery|save_prepared":
+        return null;
+      case "plugin:doc-surgery|open_locked":
+        if (args.password !== "1234") throw "that password is not right";
+        return info(newDoc("Locked statement.pdf", 2));
+      case "plugin:doc-surgery|convert_to_pdf":
+        return (args.uris as string[]).map((u) => info(newDoc(decodeURIComponent(u.split("/").pop()!).replace(/\.[^.]+$/, ".pdf"), 2)));
       case "plugin:doc-surgery|open_documents":
+        if ((args.uris as string[]).some((u) => u.includes("Locked"))) throw "This PDF is locked with a password.";
         return (args.uris as string[]).map((u) => info(newDoc(decodeURIComponent(u.split("/").pop()!), 3)));
       case "plugin:doc-surgery|pdf_text_lines": {
         const d = find(args.id);
@@ -236,6 +275,22 @@ export function installDevMock() {
             break;
           }
           case "append": e.others.forEach((o: string) => pages.push(...find(o).versions[find(o).current])); push(d, pages); break;
+          case "compress": message = { light: "12.4 MB → 11.8 MB (5% smaller).", recommended: "12.4 MB → 2.1 MB (83% smaller).", strong: "12.4 MB → 860 KB (93% smaller)." }[e.level as string] ?? null; push(d, pages); break;
+          case "watermark": (e.pages.length ? e.pages : pages.map((_, i) => i)).forEach((i: number) => (pages[i] = { ...pages[i], stamp: e.text })); push(d, pages); break;
+          case "page_numbers": {
+            const first = e.skip_first ? 1 : 0;
+            const total = e.start + pages.length - first - 1;
+            pages.forEach((p, i) => {
+              if (i < first) return;
+              const n = e.start + i - first;
+              pages[i] = { ...p, number: { plain: `${n}`, page: `Page ${n}`, "of-total": `${n} of ${total}`, "page-of-total": `Page ${n} of ${total}` }[e.style as string] };
+            });
+            push(d, pages);
+            break;
+          }
+          case "crop": push(d, pages); break;
+          case "insert_blank": pages.splice(e.at, 0, { label: "", rot: 0, marks: 0, texts: [] }); push(d, pages); break;
+          case "repair": push(d, pages); message = "The file was rebuilt. Every page reads and draws."; break;
           case "optimize": message = "This file is already as small as it can be made without losing quality."; break;
           case "ocr": message = "Every page already has text, so there was nothing to read."; break;
           case "office": {
