@@ -66,10 +66,16 @@ pub async fn prepare_for_claude<R: Runtime>(app: AppHandle<R>, id: String, optio
         if kind != DocKind::Pdf && (options.pdf || options.pictures) {
             let made = helper::config(&app).and_then(|cfg| {
                 let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
-                helper::to_pdf(&cfg, &bytes, kind_ext(kind))
+                helper::to_pdf_counted(&cfg, &bytes, kind_ext(kind))
             });
             match made {
-                Ok(pdf) => {
+                Ok((pdf, not_drawn)) => {
+                    if not_drawn > 0 {
+                        notes.push(format!(
+                            "{not_drawn} piece{} of handwriting could not be drawn: the file keeps only the pen strokes, with no picture of them.",
+                            if not_drawn == 1 { "" } else { "s" }
+                        ));
+                    }
                     let tmp = tempfile::Builder::new().suffix(".pdf").tempfile_in(&staging).map_err(|e| e.to_string())?;
                     std::fs::write(tmp.path(), pdf).map_err(|e| e.to_string())?;
                     converted = Some(tmp);

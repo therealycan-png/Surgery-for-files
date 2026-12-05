@@ -115,7 +115,7 @@ pub fn make(src: &Source, opts: &Options, out_dir: &Path, staging: &Path) -> Res
     if opts.text {
         let sections = match src.kind {
             DocKind::Pdf => pdf_sections(src.file)?,
-            DocKind::Pptx => slide_sections(src.file)?,
+            DocKind::Pptx => slide_sections(src.file, photo_names(src, opts, &stem)?.as_deref())?,
             DocKind::Docx => vec![word_section(src.file)?],
         };
         if sections.iter().all(|s| s.body.trim().is_empty()) {
@@ -141,6 +141,13 @@ pub fn make(src: &Source, opts: &Options, out_dir: &Path, staging: &Path) -> Res
         if opts.pictures {
             write_page_pictures(pdf_path, &stem, src.kind, out_dir, &mut pack)?;
         }
+    } else if opts.pictures && src.kind == DocKind::Pptx {
+        // The pictures inside a slide deck, cut out of their slides, lose
+        // the handwriting, equations and layout around them: not useful.
+        pack.notes.push(
+            "Photos of the slides are not included: they need the helper (Settings › Helper). Start it, then make the files again."
+                .into(),
+        );
     } else if opts.pictures && office {
         write_office_pictures(src.file, &stem, src.kind, out_dir, &mut pack)?;
     }
@@ -209,21 +216,80 @@ fn tidy(text: &str) -> String {
     out
 }
 
-fn slide_sections(path: &Path) -> Result<Vec<Section>> {
+/// The name each slide's photo will have, when photos are made and there is
+/// one per slide (LibreOffice leaves hidden slides out, which would shift
+/// the numbers).
+fn photo_names(src: &Source, opts: &Options, stem: &str) -> Result<Option<Vec<String>>> {
+    let Some(pdf) = src.pdf.filter(|_| opts.pictures) else { return Ok(None) };
+    let n = crate::pdf::page_count(pdf)?;
+    if n != ooxml::slides(src.file)?.len() {
+        return Ok(None);
+    }
+    Ok(Some((0..n).map(|i| picture_name(stem, "slide", i, n)).collect()))
+}
+
+fn picture_name(stem: &str, word: &str, i: usize, n: usize) -> String {
+    let digits = n.to_string().len().max(2);
+    format!("{stem} - {word} {:0digits$}.jpg", i + 1)
+}
+
+/// What a picture's name says. PowerPoint names shapes "Picture 4",
+/// "Object 3" (an equation), "Ink 1" (handwriting); only a real
+/// description is worth putting in the text.
+enum Named<'a> {
+    Handwriting,
+    Unnamed,
+    Described(&'a str),
+}
+
+fn named(name: &str) -> Named<'_> {
+    let t = name.trim();
+    let base = t.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end();
+    if base.eq_ignore_ascii_case("ink") {
+        return Named::Handwriting;
+    }
+    const PLAIN: &[&str] = &[
+        "", "picture", "object", "textbox", "text box", "content placeholder", "group", "rectangle", "graphic", "image",
+        "screen recording", "chart", "table", "freeform", "oval", "straight connector", "straight arrow connector", "shape",
+        "placeholder", "title", "subtitle", "diagram", "equation", "video", "audio", "media", "online media", "drawing",
+        "imagen", "grafik", "bild",
+    ];
+    if PLAIN.iter().any(|p| base.eq_ignore_ascii_case(p)) {
+        Named::Unnamed
+    } else {
+        Named::Described(t)
+    }
+}
+
+/// Lines that are screen-reader links, not slide text.
+fn is_noise(text: &str) -> bool {
+    text.trim().eq_ignore_ascii_case("jump to long description")
+}
+
+fn slide_sections(path: &Path, photos: Option<&[String]>) -> Result<Vec<Section>> {
     let slides = ooxml::slides(path)?;
     let items = ooxml::items(path)?;
     let mut out = Vec::new();
     for s in &slides {
         let mut body = String::new();
-        let mut pictures = Vec::new();
+        let mut described = Vec::new();
+        let (mut ink, mut unnamed) = (0usize, 0usize);
         let mut cells: Vec<&ooxml::Item> = Vec::new();
         for item in items.iter().filter(|i| i.slide == Some(s.index)) {
             match item.kind {
                 "notes" => {}
-                "image" => pictures.push(item.text.clone()),
+                "image" => match named(&item.text) {
+                    Named::Handwriting => ink += 1,
+                    Named::Unnamed => unnamed += 1,
+                    Named::Described(d) => {
+                        if !is_noise(d) {
+                            described.push(d.to_owned());
+                        }
+                    }
+                },
                 _ if item.cell.is_some() => cells.push(item),
                 _ => {
-                    if item.text.trim() == s.title.trim() && body.is_empty() {
+                    if (item.text.trim() == s.title.trim() && body.is_empty()) || is_noise(&item.text) {
                         continue;
                     }
                     push_para(&mut body, &item.text);
@@ -233,8 +299,25 @@ fn slide_sections(path: &Path) -> Result<Vec<Section>> {
         if !cells.is_empty() {
             push_para(&mut body, &table(&cells));
         }
-        if !pictures.is_empty() {
-            push_para(&mut body, &format!("_Pictures on this slide: {}_", pictures.join("; ")));
+        if !described.is_empty() {
+            push_para(&mut body, &format!("_Pictures on this slide: {}_", described.join("; ")));
+        }
+        let mut only_seen = Vec::new();
+        if ink > 0 {
+            only_seen.push("handwriting".to_owned());
+        }
+        if unnamed > 0 {
+            only_seen.push(format!("{unnamed} picture{} or equation{} with no description", plural(unnamed), plural(unnamed)));
+        }
+        if !only_seen.is_empty() {
+            let what = only_seen.join(", and ");
+            push_para(
+                &mut body,
+                &match photos.and_then(|p| p.get(s.index)) {
+                    Some(photo) => format!("_Only in the photo of this slide ({photo}): {what}._"),
+                    None => format!("_Not in this text: {what}. Make photos of the slides to include them._"),
+                },
+            );
         }
         if !s.notes.trim().is_empty() {
             push_para(&mut body, &format!("**Speaker notes:**\n{}", s.notes.trim()));
@@ -246,6 +329,10 @@ fn slide_sections(path: &Path) -> Result<Vec<Section>> {
         });
     }
     Ok(out)
+}
+
+fn plural(n: usize) -> &'static str {
+    if n == 1 { "" } else { "s" }
 }
 
 fn word_section(path: &Path) -> Result<Section> {
@@ -265,7 +352,14 @@ fn word_section(path: &Path) -> Result<Section> {
                 push_para(&mut body, &table(&cells));
                 continue;
             }
-            ("image", _) => push_para(&mut body, &format!("_[Picture: {}]_", item.text)),
+            ("image", _) => push_para(
+                &mut body,
+                &match named(&item.text) {
+                    Named::Handwriting => "_[Handwriting]_".to_owned(),
+                    Named::Unnamed => "_[Picture]_".to_owned(),
+                    Named::Described(d) => format!("_[Picture: {d}]_"),
+                },
+            ),
             ("header" | "footer" | "note-text", _) => extra.entry(item.kind).or_default().push(item.text.clone()),
             _ => push_para(&mut body, &item.text),
         }
@@ -473,7 +567,6 @@ fn write_page_pictures(pdf_path: &Path, stem: &str, kind: DocKind, out_dir: &Pat
     let doc = Document::open(pdf_path)?;
     let n = doc.page_count()?;
     let word = if kind == DocKind::Pptx { "slide" } else { "page" };
-    let digits = n.to_string().len().max(2);
     for i in 0..n {
         let page = doc.load_page(i)?;
         let b = page.bounds()?;
@@ -481,9 +574,9 @@ fn write_page_pictures(pdf_path: &Path, stem: &str, kind: DocKind, out_dir: &Pat
         let s = PICTURE_EDGE as f32 / long;
         let pix = page.to_pixmap(&Matrix::new_scale(s, s), &Colorspace::device_rgb(), false, false)?;
         let jpg = encode_jpeg(&pix, 82)?;
-        let name = format!("{stem} - {word} {:0digits$}.jpg", i + 1);
+        let name = picture_name(stem, word, i as usize, n as usize);
         fs::write(out_dir.join(&name), &jpg)?;
-        let what = format!("{} {} as a picture", capital(word), i + 1);
+        let what = format!("Photo of {word} {}", i + 1);
         pack.files.push(PackFile { name, mime: "image/jpeg", bytes: jpg.len() as u64, what, kind: "picture" });
     }
     Ok(())
@@ -532,10 +625,6 @@ fn write_office_pictures(file: &Path, stem: &str, kind: DocKind, out_dir: &Path,
     Ok(())
 }
 
-fn capital(s: &str) -> String {
-    let mut c = s.chars();
-    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
-}
 
 // ------------------------------------------------------------------ check
 

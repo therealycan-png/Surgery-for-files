@@ -217,3 +217,11 @@ patches and copies our code in. The submodule itself stays clean.
   sheet, are saved into a remembered folder (to attach from an existing
   chat), or are copied as text. Compress offers it when a size can't be
   reached.
+- **Handwriting kept, photos first (1.4.1)**: a real annotated lecture deck
+  came out of 1.4.0 as text with "Ink 1" and "Object 3" where the
+  handwriting and equations were. LibreOffice drops PowerPoint/Word pen
+  strokes; now each stroke's own picture is put in its place before the
+  helper draws the file, which fixes slide photos, PDFs, previews and Save
+  as PDF. Send to Claude now makes photos of every slide by default for
+  slides, the text points to the photo that shows each slide's handwriting
+  and equations, and over 20 files can be shared one group per message.

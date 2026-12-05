@@ -5,6 +5,7 @@
 // for a file first. Every tool shows only the few choices that matter, with
 // a safe default already picked.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { HelperCard, useHelper } from "./HelperCard";
 import * as api from "./commands";
 import type { DocInfo, Edit, Level, NumberStyle, Position, Ready, Rgb } from "./commands";
 import { humanSize } from "./commands";
@@ -767,17 +768,26 @@ export function CompressPicturesDialog(props: Pick<ToolContext, "run" | "toast" 
 
 const FOLDER_KEY = "ds-claude-folder";
 
+/** Files per message most chats accept. */
+const GROUP = 20;
+
 function ClaudeTool(ctx: ToolContext) {
   const office = ctx.doc.kind !== "pdf";
+  const slides = ctx.doc.kind === "pptx";
+  const unit = slides ? "slide" : "page";
+  // Slides are best sent as photos: handwriting, equations and drawings are
+  // pictures, not text.
+  const [pictures, setPictures] = useState(slides);
   const [text, setText] = useState(true);
-  const [pdf, setPdf] = useState(true);
-  const [pictures, setPictures] = useState(false);
+  const [pdf, setPdf] = useState(!slides);
   const [maxMb, setMaxMb] = useState(25);
   const [pack, setPack] = useState<api.ClaudePack | null>(null);
   const [savedTo, setSavedTo] = useState<string | null>(() => {
     try { return localStorage.getItem(FOLDER_KEY); } catch { return null; }
   });
+  const helper = useHelper();
   const stem = ctx.doc.name.replace(/\.[^.]+$/, "");
+  const needsHelper = office && (pictures || pdf) && helper.status !== null && !helper.status.running;
 
   if (!pack) {
     return (
@@ -787,22 +797,32 @@ function ClaudeTool(ctx: ToolContext) {
           if (made) setPack(made);
           return false;
         }}>
-        <p className="ds-small">Makes files that any Claude chat reads easily: the Claude app, Claude Code and Cowork. Nothing is sent until you share, save or paste them.</p>
+        <p className="ds-small">Makes files that any Claude chat reads easily (the Claude app, Claude Code, Cowork) or that you can send to any app. Nothing is sent until you share, save or paste them.</p>
         <fieldset className="ds-choice ds-claude-kinds">
           <legend>What to make</legend>
-          <label className="ds-check"><input type="checkbox" checked={text} onChange={(e) => setText(e.target.checked)} />
-            <span><strong>The text</strong> · smallest and easiest for Claude. Every {office && ctx.doc.kind === "pptx" ? "slide with its speaker notes" : "page"} in order, tables as tables.</span></label>
-          <label className="ds-check"><input type="checkbox" checked={pdf} onChange={(e) => setPdf(e.target.checked)} />
-            <span><strong>How the pages look</strong> (PDF) · in parts of at most 90 pages, each under the size below.{office ? " Needs the helper for Word and PowerPoint." : ""}</span></label>
           <label className="ds-check"><input type="checkbox" checked={pictures} onChange={(e) => setPictures(e.target.checked)} />
-            <span><strong>{office ? "Pictures" : "Each page as a picture"}</strong> · {office ? "each slide or page as a JPG with the helper, or else the pictures inside." : "JPG files, for chats that take pictures but not PDFs."}</span></label>
+            <span><strong>Photos of every {unit}</strong> (JPG) · {office
+              ? `everything exactly as it looks: handwriting, equations, drawings. Needs the helper.`
+              : "everything exactly as it looks, for chats and apps that take pictures."}</span></label>
+          <label className="ds-check"><input type="checkbox" checked={text} onChange={(e) => setText(e.target.checked)} />
+            <span><strong>The text</strong> · small, and Claude can search and quote it. {slides
+              ? "Every slide with its speaker notes, tables as tables; it says which photo shows the handwriting and equations."
+              : "Every page in order, tables as tables."}</span></label>
+          <label className="ds-check"><input type="checkbox" checked={pdf} onChange={(e) => setPdf(e.target.checked)} />
+            <span><strong>One PDF</strong> · how the {unit}s look, in parts of at most 90 {unit}s, each under the size below.{office ? " Needs the helper." : ""}</span></label>
         </fieldset>
         <Num label="Largest file" unit="MB" value={maxMb} min={1} max={500} onChange={setMaxMb} />
+        {needsHelper && <HelperCard helper={helper} reason={`Photos and PDFs of ${slides ? "slides" : "Word pages"} are made by the helper (LibreOffice on this tablet). Start it before you tap Make the files. The text works without it.`} />}
       </Frame>
     );
   }
 
   const texts = pack.files.filter((f) => f.kind === "text");
+  const groups: { from: number; to: number; names: string[] }[] = [];
+  for (let i = 0; i < pack.files.length; i += GROUP) {
+    const part = pack.files.slice(i, i + GROUP);
+    groups.push({ from: i + 1, to: i + part.length, names: part.map((f) => f.name) });
+  }
   const save = async (choose: boolean) => {
     const done = await ctx.run("Saving…", () => api.saveForClaude(pack.token, `${stem} for Claude`, choose));
     if (!done) return;
@@ -815,7 +835,7 @@ function ClaudeTool(ctx: ToolContext) {
     <Dialog title="Ready for Claude" onClose={ctx.onClose}
       actions={<>
         <Button label="Close" onClick={ctx.onClose} />
-        <Button label="Share…" icon="send" onClick={() => ctx.run("Opening…", () => api.shareForClaude(pack.token))} />
+        <Button label={groups.length > 1 ? "Share all…" : "Share…"} icon="send" onClick={() => ctx.run("Opening…", () => api.shareForClaude(pack.token))} />
         <Button label={savedTo ? `Save to ${savedTo}` : "Save to a folder"} tone="primary" icon="save" onClick={() => save(false)} />
       </>}>
       <div className="ds-tool-body">
@@ -834,10 +854,21 @@ function ClaudeTool(ctx: ToolContext) {
             </li>
           ))}
         </ul>
-        {pack.notes.map((n) => <p key={n} className="ds-note">{n}</p>)}
+        {pack.notes.filter((n) => !(groups.length > 1 && n.startsWith("That is "))).map((n) => <p key={n} className="ds-note">{n}</p>)}
+        {groups.length > 1 && (
+          <div className="ds-groups">
+            <p className="ds-small">Chats take about {GROUP} files at a time. Share them in order, one group per message:</p>
+            <div className="ds-group-buttons">
+              {groups.map((g) => (
+                <Button key={g.from} label={`Share ${g.from}–${g.to}`} icon="send"
+                  onClick={() => ctx.run("Opening…", () => api.shareForClaude(pack.token, g.names))} />
+              ))}
+            </div>
+          </div>
+        )}
         <div className="ds-howto">
           <p><strong>A chat you already have:</strong> save to a folder, then in that chat tap <strong>+</strong> › Files and pick them.{texts.length ? " Or tap Copy and paste the text." : ""}</p>
-          <p><strong>A new chat:</strong> Share… › Claude.</p>
+          <p><strong>A new chat, or any other app:</strong> Share… and pick Claude or the app.</p>
           {savedTo && <button className="ds-linklike" onClick={() => save(true)}>Save to a different folder</button>}
         </div>
       </div>

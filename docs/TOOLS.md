@@ -61,9 +61,9 @@ mindmap
       Compress, watermark, page numbers 🆕
     Share
       Send to Claude 🆕
+        Photos of every slide or page, handwriting kept
         Text as Markdown
         PDF parts under a size
-        Page pictures or pictures inside
 ```
 
 ## The leaf template (applied to every tool)
@@ -88,25 +88,34 @@ app, Claude Code, Cowork) reads well, and sends them three ways.
 ```
 Send to Claude
 ├── Options
-│   ├── The text       on by default; the smallest and clearest for Claude
-│   ├── How it looks   PDF, on by default; Word and PowerPoint need the helper
-│   ├── Pictures       off by default; each page or slide as a JPG (helper),
-│   │                  else the pictures inside the file
+│   ├── Photos         every slide or page as a JPG, exactly as it looks
+│   │                  (handwriting, equations, drawings); on by default for
+│   │                  slides; Word and PowerPoint need the helper. Without
+│   │                  it, slides get no photos (pictures cut out of their
+│   │                  slides are not useful) and the helper card shows
+│   ├── The text       on by default; small, searchable, quotable
+│   ├── One PDF        on by default except for slides; helper for Office
 │   └── Largest file   25 MB by default
 ├── Engine (doc_core::claude::make)
 │   ├── Text      one Markdown file: "## Page N" for PDFs; for slides the
 │   │             title, text, tables as tables, picture names and the
 │   │             speaker notes; for Word the paragraphs, tables, picture
 │   │             names, headers and footers. Over 200,000 characters it is
-│   │             cut at paragraph breaks into "text part k of n".
+│   │             cut at paragraph breaks into "text part k of n". Plain
+│   │             shape names ("Picture 4", "Object 3", "Ink 1") are not
+│   │             passed off as descriptions: the slide says "Only in the
+│   │             photo of this slide (… slide 05.jpg): handwriting, and 3
+│   │             pictures or equations with no description".
 │   ├── PDF       equal parts of at most 90 pages ("part 1 of 3 (pages
 │   │             1-67)"); a part over the size is compressed toward it
 │   │             (compress::to_size), then halved until each part fits
-│   └── Pictures  JPEG at 1568 px on the long edge, named by page or slide
+│   └── Photos    JPEG at 1568 px on the long edge, named by page or slide
 ├── Check    every PDF part opens and its pages match the source pages in
 │            order; every file is under the size; the original is untouched
 └── Output   a list "send them in this order", then
-    ├── Share…            the Android share sheet (pick Claude) for a new chat
+    ├── Share…            the Android share sheet: Claude or any app; over
+    │                     20 files, "Share 1–20", "Share 21–40"… one group
+    │                     per message
     ├── Save to a folder  a new folder inside a folder you pick once
     │                     (remembered); in any chat, new or old, tap + and
     │                     pick the files
@@ -114,6 +123,15 @@ Send to Claude
 ```
 
 Offered by Compress when "aim for a size" cannot reach the size.
+
+Handwriting (1.4.1): PowerPoint and Word keep pen strokes as InkML inside
+`mc:AlternateContent`, with a picture of the strokes as the Fallback.
+LibreOffice takes the Choice and drops the strokes (tested with 24.2: 0
+strokes drawn, with or without the Fallback). Before any file goes to the
+helper, a copy gets each Fallback picture in the strokes' place
+(`ooxml::ink::drawable`), so slide photos, PDFs, previews and Save as PDF
+show the handwriting. Strokes with no picture in the file are counted and
+reported. The user's file is never changed.
 
 ### Optimize › Compress
 

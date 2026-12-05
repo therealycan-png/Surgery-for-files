@@ -84,6 +84,20 @@ pub fn health(c: &Config) -> Health {
 
 /// Converts an Office file to PDF with the helper.
 pub fn to_pdf(c: &Config, bytes: &[u8], ext: &str) -> Result<Vec<u8>, String> {
+    to_pdf_counted(c, bytes, ext).map(|(pdf, _)| pdf)
+}
+
+/// Like [`to_pdf`], also saying how many pieces of handwriting could not be
+/// drawn (they have no picture of themselves in the file).
+///
+/// LibreOffice drops handwriting (pen strokes) in Word and PowerPoint
+/// files, so a copy with each piece's own picture in its place is sent
+/// instead. The user's file is not changed.
+pub fn to_pdf_counted(c: &Config, bytes: &[u8], ext: &str) -> Result<(Vec<u8>, usize), String> {
+    let office = matches!(ext, "docx" | "docm" | "dotx" | "pptx" | "pptm" | "potx" | "ppsx");
+    let drawable = if office { doc_core::ooxml::ink::drawable(bytes).ok() } else { None };
+    let not_drawn = drawable.as_ref().map_or(0, |d| d.not_drawn);
+    let bytes = drawable.as_ref().and_then(|d| d.bytes.as_deref()).unwrap_or(bytes);
     let resp = agent(CONVERT_TIMEOUT)
         .post(&url(c, &format!("/convert?ext={ext}&to=pdf")))
         .set("X-Surgery-Token", &c.token)
@@ -98,7 +112,7 @@ pub fn to_pdf(c: &Config, bytes: &[u8], ext: &str) -> Result<Vec<u8>, String> {
     if !out.starts_with(b"%PDF") {
         return Err("the helper returned something that is not a PDF".into());
     }
-    Ok(out)
+    Ok((out, not_drawn))
 }
 
 #[derive(Serialize)]

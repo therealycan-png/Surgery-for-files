@@ -7,6 +7,7 @@
 //! - the edit did what it says (replaced text is gone, the new text is
 //!   there, slides are in the requested order, and so on).
 
+pub mod ink;
 pub mod package;
 pub mod text;
 

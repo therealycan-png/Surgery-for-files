@@ -157,7 +157,7 @@ export function installDevMock() {
       case "plugin:doc-surgery|engine_info":
         return { engine: "MuPDF (browser preview)", features: [], milestone: "M1" };
       case "plugin:doc-surgery|helper_status":
-        return { available: true, termux_installed: true, permission: true, running: true, warm: true, wrong_token: false };
+        return { available: true, termux_installed: true, permission: true, running: !location.search.includes("nohelper"), warm: true, wrong_token: false };
       case "plugin:doc-surgery|helper_start":
         return { running: true, asked_permission: false };
       case "plugin:doc-surgery|take_incoming":
@@ -202,12 +202,16 @@ export function installDevMock() {
       }
       case "plugin:doc-surgery|prepare_for_claude": {
         const stem = "Defense slides";
+        const photos = Array.from({ length: 43 }, (_, i) => ({
+          name: `${stem} - slide ${String(i + 1).padStart(2, "0")}.jpg`, mime: "image/jpeg", bytes: 180000 + ((i * 7919) % 90000), what: `Photo of slide ${i + 1}`, kind: "picture",
+        }));
         const files = [
-          { name: `${stem} - text.md`, mime: "text/markdown", bytes: 48211, what: "All the text", kind: "text" },
-          { name: `${stem} - part 1 of 2 (slides 1-70).pdf`, mime: "application/pdf", bytes: 24.1 * (1 << 20), what: "How slides 1-70 look", kind: "pdf" },
-          { name: `${stem} - part 2 of 2 (slides 71-140).pdf`, mime: "application/pdf", bytes: 19.7 * (1 << 20), what: "How slides 71-140 look", kind: "pdf" },
-        ].filter((f) => (f.kind === "text" ? args.options.text : args.options.pdf));
-        return { token: "0123456789abcdef", files, notes: args.options.pdf ? [] : [], total: files.reduce((n, f) => n + f.bytes, 0) };
+          { name: `${stem} - text.md`, mime: "text/markdown", bytes: 21480, what: "All the text", kind: "text" },
+          { name: `${stem}.pdf`, mime: "application/pdf", bytes: 9.6 * (1 << 20), what: "How every slide looks", kind: "pdf" },
+          ...photos,
+        ].filter((f) => (f.kind === "text" ? args.options.text : f.kind === "pdf" ? args.options.pdf : args.options.pictures));
+        const notes = files.length > 20 ? [`That is ${files.length} files. If a chat will not take them all at once, send them over a few messages, in order.`] : [];
+        return { token: "0123456789abcdef", files, notes, total: files.reduce((n, f) => n + f.bytes, 0) };
       }
       case "plugin:doc-surgery|save_for_claude":
         return { folder: args.folder, parent: "Claude", count: 3 };

@@ -27,7 +27,7 @@ checks) but not yet on a tablet. See docs/PLAN.md for the list.
 | PDF tools                          | OCR (make searchable), text out, editable Word copy, repair          |
 | Tools grid                         | every tool by category on the home screen and under Tools, iLovePDF style (map: docs/TOOLS.md) |
 | Compress                           | PDF, Word, PowerPoint, JPG and PNG: aim for a size ("at most 30 MB") or pick Light (lossless), Recommended, Strong, Smallest; every kind of picture, screenshots kept sharp; shows "121 MB → 29 MB" and what is still inside |
-| Send to Claude                     | when a file is too big or is slides: the text as Markdown (slides with notes, tables as tables), the pages as PDF parts under a size, page pictures; share, save to a folder for an existing chat, or copy the text |
+| Send to Claude                     | photos of every slide or page exactly as they look (handwriting and equations kept), the text as Markdown (slides with notes, tables as tables), the pages as PDF parts under a size; share to Claude or any app (in groups of 20), save to a folder for an existing chat, or copy the text |
 | Stamp and sign                     | watermark, page numbers, crop, blank and duplicate pages, drawn signature |
 | Security                           | protect with a password (AES-256 copy), unlock a locked PDF          |
 | Convert                            | PDF to JPG/PNG, extract pictures; Excel, ODF, RTF, text, HTML, old Office to PDF (helper) |

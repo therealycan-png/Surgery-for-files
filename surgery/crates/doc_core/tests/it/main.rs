@@ -19,3 +19,4 @@ mod safe_save;
 mod workspace;
 mod compress_more;
 mod claude_pack;
+mod ink;

@@ -114,16 +114,16 @@ fn slides_come_with_their_titles_notes_and_pictures() {
     let s = Source { name: "Defense.pptx", kind: DocKind::Pptx, file: &src, pdf: None };
     let pack = claude::make(&s, &opts, &out, dir.path()).unwrap();
     let names: Vec<&str> = pack.files.iter().map(|f| f.name.as_str()).collect();
-    assert_eq!(names, ["Defense - text.md", "Defense - slide 2 picture 1.jpg"]);
+    // Without the helper there are no slide photos, and pictures cut out of
+    // their slides are not offered instead.
+    assert_eq!(names, ["Defense - text.md"]);
     let text = read(&out, "Defense - text.md");
     assert!(text.contains("PowerPoint, 3 slides"), "{text}");
     assert!(text.contains("## Slide 2: Slide B\n\nRevenue grew"), "{text}");
     assert!(text.contains("**Speaker notes:**\nOld notes for B"), "{text}");
     assert!(text.contains("_Pictures on this slide: Chart photo_"), "{text}");
-    let img = mupdf::Image::from_bytes(&fs::read(out.join("Defense - slide 2 picture 1.jpg")).unwrap()).unwrap();
-    assert_eq!(img.width(), claude::PICTURE_EDGE);
     // Without a PDF, the user is told how the slides' look can be added.
-    assert!(pack.notes.iter().any(|n| n.contains("helper")), "{:?}", pack.notes);
+    assert!(pack.notes.iter().any(|n| n.contains("Photos of the slides") && n.contains("helper")), "{:?}", pack.notes);
 }
 
 #[test]
@@ -170,4 +170,52 @@ fn very_long_text_is_cut_into_parts_at_paragraph_breaks() {
     for i in [0, 299, 599] {
         assert!(all.contains(&format!("{i}: This sentence")), "paragraph {i} is somewhere");
     }
+}
+
+#[test]
+fn handwriting_and_unnamed_pictures_point_to_the_slide_photo() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = crate::ink::slide_with_ink(dir.path());
+    // Without photos: the text says what it is missing.
+    let out = dir.path().join("text");
+    let opts = Options { text: true, pdf: false, pictures: false, max_mb: 25.0 };
+    let s = Source { name: "Annotated.pptx", kind: DocKind::Pptx, file: &src, pdf: None };
+    claude::make(&s, &opts, &out, dir.path()).unwrap();
+    let text = read(&out, "Annotated - text.md");
+    assert!(!text.contains("Ink 1"), "{text}");
+    assert!(text.contains("_Not in this text: handwriting. Make photos of the slides to include them._"), "{text}");
+
+    // With photos (a PDF of the 3 slides standing in for the helper's), the
+    // text names the photo that shows them.
+    let pdf = crate::fixtures::pdf_with_pages(dir.path(), "slides.pdf", &["A", "B", "C"]);
+    let out = dir.path().join("photos");
+    let opts = Options { text: true, pdf: false, pictures: true, max_mb: 25.0 };
+    let s = Source { name: "Annotated.pptx", kind: DocKind::Pptx, file: &src, pdf: Some(&pdf) };
+    let pack = claude::make(&s, &opts, &out, dir.path()).unwrap();
+    let names: Vec<&str> = pack.files.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["Annotated - text.md", "Annotated - slide 01.jpg", "Annotated - slide 02.jpg", "Annotated - slide 03.jpg"]);
+    assert_eq!(pack.files[1].what, "Photo of slide 1");
+    let text = read(&out, "Annotated - text.md");
+    assert!(text.contains("_Only in the photo of this slide (Annotated - slide 01.jpg): handwriting._"), "{text}");
+    // Slide 2's picture has a real description, which is kept.
+    assert!(text.contains("_Pictures on this slide: Chart photo_"), "{text}");
+}
+
+#[test]
+fn plain_shape_names_are_not_passed_off_as_descriptions() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = pptx(dir.path());
+    let mut pkg = Package::open(&base).unwrap();
+    let xml = String::from_utf8(pkg.read("ppt/slides/slide2.xml").unwrap()).unwrap();
+    let xml = xml.replace("name=\"Chart photo\"", "name=\"Object 3\"");
+    pkg.write("ppt/slides/slide2.xml", xml.into_bytes());
+    let src = dir.path().join("Plain.pptx");
+    pkg.save(&src).unwrap();
+    let out = dir.path().join("out");
+    let opts = Options { text: true, pdf: false, pictures: false, max_mb: 25.0 };
+    let s = Source { name: "Plain.pptx", kind: DocKind::Pptx, file: &src, pdf: None };
+    claude::make(&s, &opts, &out, dir.path()).unwrap();
+    let text = read(&out, "Plain - text.md");
+    assert!(!text.contains("Object 3") && !text.contains("Pictures on this slide"), "{text}");
+    assert!(text.contains("_Not in this text: 1 picture or equation with no description."), "{text}");
 }
