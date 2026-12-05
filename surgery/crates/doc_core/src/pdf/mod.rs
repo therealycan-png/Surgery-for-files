@@ -15,10 +15,13 @@ use sha2::{Digest, Sha256};
 use crate::error::{Error, Result};
 use crate::safe_save::{write_verified, VerifiedOutput};
 
+pub mod export;
 pub mod markup;
 pub mod ocr;
+pub mod pages;
 pub mod picture;
 pub mod render;
+pub mod stamp;
 pub mod text_edit;
 
 /// Identifies a page by its size and text, so a check can tell whether an
@@ -50,7 +53,10 @@ pub fn page_count(path: &Path) -> Result<usize> {
 
 /// Fingerprints of every page, in order.
 pub fn fingerprints(path: &Path) -> Result<Vec<PageFingerprint>> {
-    let doc = Document::open(path)?;
+    fingerprints_doc(&Document::open(path)?)
+}
+
+pub(crate) fn fingerprints_doc(doc: &Document) -> Result<Vec<PageFingerprint>> {
     let count = doc.page_count()?;
     let mut out = Vec::with_capacity(usize::try_from(count).unwrap_or(0));
     for i in 0..count {
@@ -369,7 +375,7 @@ pub(crate) fn expect_pages_except(
     Ok(())
 }
 
-fn expect_pages(out: &Path, expected: &[PageFingerprint]) -> Result<()> {
+pub(crate) fn expect_pages(out: &Path, expected: &[PageFingerprint]) -> Result<()> {
     let got =
         fingerprints(out).map_err(|e| Error::Verify(format!("the result does not open: {e}")))?;
     if got.len() != expected.len() {

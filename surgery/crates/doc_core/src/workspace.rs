@@ -55,7 +55,28 @@ pub enum Edit {
         others: Vec<String>,
     },
     Optimize,
+    /// Make the file smaller. Works on PDFs, Word and PowerPoint files.
+    Compress {
+        #[serde(default)]
+        level: crate::compress::Level,
+    },
     Ocr,
+    /// See-through text across the pages.
+    Watermark(pdf::stamp::Watermark),
+    PageNumbers(pdf::stamp::PageNumbers),
+    /// Hide the edges of pages (nothing is deleted).
+    Crop {
+        margins: pdf::pages::Margins,
+        /// Empty means every page.
+        #[serde(default)]
+        pages: Vec<usize>,
+    },
+    /// An empty page before page `at` (the page count adds it at the end).
+    InsertBlank {
+        at: usize,
+    },
+    /// Rebuild the file from what can be read of it.
+    Repair,
     /// Edit, move or add PDF text, like text boxes.
     Text {
         edits: Vec<pdf::text_edit::TextEdit>,
@@ -306,7 +327,9 @@ impl Workspace {
                     "that tool works on Word and PowerPoint files".into(),
                 ))
             }
-            (DocKind::Docx | DocKind::Pptx, e) if !matches!(e, Edit::Office { .. }) => {
+            (DocKind::Docx | DocKind::Pptx, e)
+                if !matches!(e, Edit::Office { .. } | Edit::Compress { .. }) =>
+            {
                 return Err(Error::Invalid("that tool works on PDFs".into()))
             }
             _ => {}
@@ -575,6 +598,42 @@ pub fn run(job: &Job, edit: &Edit) -> Result<(Option<VerifiedOutput>, Option<Str
                 ),
             ),
         },
+        Edit::Compress { level } => {
+            let office = input
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("docx") || e.eq_ignore_ascii_case("pptx"));
+            let done = if office {
+                crate::compress::office(input, *level, staging)?
+            } else {
+                crate::compress::pdf(input, *level, staging)?
+            };
+            match done {
+                Some((out, saving)) => (Some(out), Some(saving.message())),
+                None => (
+                    None,
+                    Some(match level {
+                        crate::compress::Level::Light => "This file is already as small as it can be made without changing anything. Try Recommended to shrink its pictures.".into(),
+                        _ => "This file is already as small as this level can make it.".into(),
+                    }),
+                ),
+            }
+        }
+        Edit::Watermark(mark) => (Some(pdf::stamp::watermark(input, mark, staging)?), None),
+        Edit::PageNumbers(opts) => (Some(pdf::stamp::page_numbers(input, opts, staging)?), None),
+        Edit::Crop { margins, pages } => {
+            (Some(pdf::pages::crop(input, *margins, pages, staging)?), None)
+        }
+        Edit::InsertBlank { at } => (Some(pdf::pages::insert_blank(input, *at, staging)?), None),
+        Edit::Repair => {
+            let (out, lost) = pdf::pages::repair(input, staging)?;
+            let msg = if lost == 0 {
+                "The file was rebuilt. Every page reads and draws.".to_owned()
+            } else {
+                format!("The file was rebuilt. {lost} page(s) could not be read at all and were left out; Undo brings the old file back.")
+            };
+            (Some(out), Some(msg))
+        }
         Edit::Office { edit } => {
             ooxml::apply(input, edit, staging).map(|(out, msg)| (out, Some(msg)))?
         }

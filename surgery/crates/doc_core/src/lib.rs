@@ -7,6 +7,7 @@
 //! Safety rule: nothing here writes over an input file. Every result goes
 //! through [`safe_save`]: temp file, check, then a new file.
 
+pub mod compress;
 pub mod error;
 pub mod journal;
 pub mod ooxml;

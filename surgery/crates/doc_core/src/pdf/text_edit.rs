@@ -305,6 +305,16 @@ fn draw(e: &TextEdit, res: &str, font: &Font, to_user: &Matrix) -> Result<String
     Ok(s)
 }
 
+/// How wide `text` is at `size`, in points.
+pub fn text_width(text: &str, size: f32, font: &Font) -> Result<f32> {
+    let mut w = 0.0;
+    for c in text.chars() {
+        let g = font.encode_character(c as i32)?;
+        w += font.advance_glyph(g)?;
+    }
+    Ok(w * size)
+}
+
 /// Splits text into lines no wider than `width` (0: only at line breaks).
 pub fn wrap(text: &str, width: f32, size: f32, font: &Font) -> Result<Vec<String>> {
     let advance = |s: &str| -> Result<f32> {
@@ -388,7 +398,7 @@ pub fn encode(text: &str) -> Result<Vec<u8>> {
         .collect()
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02X}")).collect()
 }
 
@@ -445,8 +455,8 @@ fn clean_font_name(name: &str) -> String {
 
 /// A word and where it is, for comparing before and after.
 #[derive(Debug)]
-struct Word {
-    text: String,
+pub(crate) struct Word {
+    pub(crate) text: String,
     x: f32,
     y: f32,
 }
@@ -462,7 +472,7 @@ impl From<&mupdf::TextWord> for Word {
 }
 
 impl Word {
-    fn same(&self, other: &Word) -> bool {
+    pub(crate) fn same(&self, other: &Word) -> bool {
         self.text == other.text && (self.x - other.x).abs() < 1.5 && (self.y - other.y).abs() < 1.5
     }
 }
