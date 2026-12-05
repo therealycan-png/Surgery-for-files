@@ -4,6 +4,9 @@
 package app.surgeryforfiles.docsurgery
 
 import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -232,7 +235,11 @@ class DocSurgeryPlugin(private val activity: Activity) : Plugin(activity) {
             putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/surgery-helper")
             putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("--token", args.token, "--port", args.port.toString()))
             putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+            // Termux reports back here if the helper stops (or cannot run),
+            // with its error and output, so the app can say why.
+            putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", resultIntent())
         }
+        helperResult = null
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 activity.startForegroundService(intent)
@@ -245,6 +252,50 @@ class DocSurgeryPlugin(private val activity: Activity) : Plugin(activity) {
         } catch (e: Exception) {
             invoke.reject("Termux could not start the helper: ${e.message}")
         }
+    }
+
+    /// What Termux last reported about the helper command: set only when
+    /// the command stopped or could not run.
+    @Volatile private var helperResult: String? = null
+    private var resultReceiver: BroadcastReceiver? = null
+
+    private fun resultIntent(): PendingIntent {
+        val action = activity.packageName + ".HELPER_RESULT"
+        if (resultReceiver == null) {
+            val r = object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) {
+                    val b = i.getBundleExtra("result") ?: return
+                    val parts = mutableListOf<String>()
+                    val err = b.getInt("err", -1)
+                    val errmsg = b.getString("errmsg")?.trim().orEmpty()
+                    if (err != -1 && errmsg.isNotEmpty()) parts.add(errmsg)
+                    val stderr = b.getString("stderr")?.trim().orEmpty()
+                    if (stderr.isNotEmpty()) parts.add(stderr.takeLast(800))
+                    val stdout = b.getString("stdout")?.trim().orEmpty()
+                    if (parts.isEmpty() && stdout.isNotEmpty()) parts.add(stdout.takeLast(400))
+                    if (b.containsKey("exitCode")) parts.add("(exit code ${b.getInt("exitCode")})")
+                    helperResult = parts.joinToString("\n").ifEmpty { "The helper stopped without saying why." }
+                }
+            }
+            val f = IntentFilter(action)
+            if (Build.VERSION.SDK_INT >= 33) {
+                activity.registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                activity.registerReceiver(r, f)
+            }
+            resultReceiver = r
+        }
+        val back = Intent(action).setPackage(activity.packageName)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+        return PendingIntent.getBroadcast(activity, 4712, back, flags)
+    }
+
+    /// Termux's report on the helper command, if it stopped.
+    @Command
+    fun helperResult(invoke: Invoke) {
+        val res = JSObject()
+        res.put("result", helperResult)
+        invoke.resolve(res)
     }
 
     /// Opens Termux, to paste the helper's install line.

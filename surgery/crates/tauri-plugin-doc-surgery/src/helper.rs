@@ -160,9 +160,16 @@ pub async fn helper_start<R: Runtime>(app: AppHandle<R>) -> Result<Started, Stri
             if health(&c).running {
                 return Ok(Started { running: true, asked_permission: false });
             }
+            // Termux reports when the helper stopped or could not run.
+            if let Some(said) = termux_said(&app) {
+                return Err(why_not_started(&said));
+            }
             std::thread::sleep(Duration::from_millis(500));
         }
-        Err("Termux did not start the helper. If Termux said \"allow-external-apps\", the helper is not installed yet: tap Copy below, then Open Termux, paste the line and press Enter. When it says Done, come back and try again.".into())
+        Err(match termux_said(&app) {
+            Some(said) => why_not_started(&said),
+            None => "Termux did not start the helper within 40 seconds and did not say why. Open Termux and run: surgery-helper --token 0123456789abcdef0123 --port 47999 to see what it prints.".into(),
+        })
     })
     .await
 }
@@ -189,6 +196,33 @@ fn availability<R: Runtime>(_app: &AppHandle<R>) -> (bool, bool) {
 }
 
 /// Returns true when Android had to ask for the permission first.
+/// A message for the user from what Termux reported.
+fn why_not_started(said: &str) -> String {
+    let hint = if said.contains("allow-external-apps") {
+        " The helper is not installed yet: tap Copy below, then Open Termux, paste the line and press Enter. When it says Done, come back and try again."
+    } else if said.contains("No such file") || said.contains("not found") {
+        " The helper is not installed (or not fully): run the install line in Termux again."
+    } else {
+        ""
+    };
+    format!("The helper did not start. Termux said: {said}{hint}")
+}
+
+#[cfg(target_os = "android")]
+fn termux_said<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    #[derive(Deserialize)]
+    struct R2 {
+        result: Option<String>,
+    }
+    let state = app.state::<Shared<R>>();
+    state.android.run_mobile_plugin::<R2>("helperResult", ()).ok().and_then(|r| r.result)
+}
+
+#[cfg(not(target_os = "android"))]
+fn termux_said<R: Runtime>(_app: &AppHandle<R>) -> Option<String> {
+    None
+}
+
 /// Opens Termux (to paste the install line).
 #[tauri::command]
 pub async fn open_termux<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {

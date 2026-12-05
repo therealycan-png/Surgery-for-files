@@ -239,3 +239,7 @@ patches and copies our code in. The submodule itself stays clean.
   three set-up steps with a Copy button for the install line and an Open
   Termux button, and a failed start explains Termux's "allow-external-apps"
   message (it means the installer has not been run yet).
+- **Why the helper did not start (1.4.5)**: the app now gives Termux a
+  PendingIntent with the start command, so when the helper stops or cannot
+  run, Termux sends back its error and output and the app shows them
+  instead of waiting 40 s and guessing.
