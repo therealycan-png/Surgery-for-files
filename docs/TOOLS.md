@@ -7,7 +7,7 @@ when every one of its leaves can be done well. If a leaf cannot (for
 example, a check that would prove the result is good), the tool is marked
 **not built** with the reason, instead of shipping a poor result.
 
-Status: ✅ built · 🆕 built in this round · ⛔ not built (reason given)
+Status: ✅ built · 🆕 built in this round (1.3.0) · ⛔ not built (reason given)
 
 ```mermaid
 mindmap
@@ -81,7 +81,7 @@ Compress
 ├── PDF
 │   ├── Input    an open PDF (or many, through Batch)
 │   ├── Options  Light (lossless) · Recommended · Strong
-│   ├── Engine   pdf::compress
+│   ├── Engine   compress::pdf
 │   │   ├── Light        clean and recompress streams, drop unused objects
 │   │   ├── Recommended  pictures over 1800 px scaled down, JPEG quality 72
 │   │   └── Strong       pictures over 1100 px scaled down, JPEG quality 50
@@ -94,14 +94,15 @@ Compress
 │   │            (small drawings compared), and the file is smaller
 │   └── Output   new version of the tab (Undo restores), with "12.4 MB → 3.1 MB"
 ├── Word / PowerPoint
-│   ├── Engine   ooxml::compress: pictures in word/media or ppt/media,
+│   ├── Engine   compress::office: pictures in word/media or ppt/media,
 │   │            same names and formats (JPEG stays JPEG, PNG stays PNG)
 │   ├── Check    every other part byte for byte the same, every picture still
 │   │            opens with the same shape
 │   └── Output   new version of the tab
 └── Pictures (JPG / PNG)
     ├── Input    one or many pictures
-    ├── Engine   picture::compress (same picture code as above)
+    ├── Engine   compress::pictures (same picture code as above); a phone
+    │            photo's turn is drawn into the pixels so it stays upright
     ├── Check    opens, same shape, looks the same, smaller
     └── Output   one picture, or one ZIP for many
 ```
@@ -111,7 +112,7 @@ Compress
 ```
 Protect
 ├── Options  password (asked twice)
-├── Engine   pdf::protect: AES-256, printing and copying allowed
+├── Engine   pdf::export::protect: AES-256, printing and copying allowed
 ├── Check    the saved copy needs the password, and opens with it
 └── Output   a saved copy only (the working copy stays unlocked so you can
              keep editing)
@@ -156,5 +157,5 @@ Extract pictures
 | PDF to PowerPoint | Offline converters only make one picture per slide, which cannot be edited. Use PDF to Word for editable text, or PDF to JPG for slides. |
 | PDF to Excel | Guessing tables from page text is wrong often enough to cause silent errors in numbers. |
 | PDF/A | Needs a converter and a validator (veraPDF) that do not run on the tablet. A file labelled PDF/A that fails validation is worse than none. |
-| Compare PDFs | Planned next: text difference page by page, highlighted. |
-| Add picture to a PDF page | Planned next, with the text tool. |
+| Compare PDFs | Not yet: next round (text difference page by page, highlighted). |
+| Add picture to a PDF page | Not yet: next round, with the text tool. |

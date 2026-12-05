@@ -24,7 +24,12 @@ checks) but not yet on a tablet. See docs/PLAN.md for the list.
 | PDF pages                          | merge, split, reorder, turn, delete, keep, add pages                 |
 | PDF text boxes                     | tap any line to edit it in place: text, size, font, bold, italic, colour; drag to move, drag the edge to wrap; tap empty space to add text; one Undo per change |
 | PDF markup                         | stylus pen, highlighter, notes, true redaction, palm ignored         |
-| PDF tools                          | OCR (make searchable), make smaller, text out, editable Word copy    |
+| PDF tools                          | OCR (make searchable), text out, editable Word copy, repair          |
+| Tools grid                         | every tool by category on the home screen and under Tools, iLovePDF style (map: docs/TOOLS.md) |
+| Compress                           | PDF, Word, PowerPoint, JPG and PNG: Light (lossless), Recommended, Strong; shows "12 MB → 2 MB" |
+| Stamp and sign                     | watermark, page numbers, crop, blank and duplicate pages, drawn signature |
+| Security                           | protect with a password (AES-256 copy), unlock a locked PDF          |
+| Convert                            | PDF to JPG/PNG, extract pictures; Excel, ODF, RTF, text, HTML, old Office to PDF (helper) |
 | Pictures                           | JPG/PNG open as PDF pages; stitch photos and screenshots into one PDF, with other PDFs too |
 | Word                               | edit any paragraph/cell/header/footer, find & replace, templates, table rows, pictures |
 | PowerPoint                         | reorder/delete slides, speaker notes, find & replace, templates, pictures |

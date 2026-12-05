@@ -182,3 +182,20 @@ patches and copies our code in. The submodule itself stays clean.
   a line with mixed styles takes the style of its first letter; letters
   outside Western European (for example ₱) are refused with a clear
   message; edited text is read last when the page's text is copied.
+- **Tools (1.3.0)**: an "I love PDF"-style tools grid, designed as a
+  recursive mind map (docs/TOOLS.md: category, tool, then Input / Options /
+  Engine / Check / Output for every tool). New: compress (PDF, Word,
+  PowerPoint and pictures; Light, Recommended, Strong), watermark, page
+  numbers, crop, insert blank page, duplicate page, split every N pages or
+  by ranges, repair, protect (AES-256, saved as a copy), unlock, PDF to
+  JPG/PNG, extract pictures, sign (drawn once, kept on the tablet), Excel /
+  OpenDocument / RTF / text / web pages / old Office to PDF through the
+  helper, and batch compress / watermark / page numbers. Each result is
+  checked like the others: stamped text reads back and every other word
+  stays in place; crops give the asked size; protected copies need the
+  password and open with it; pictures decode at the right size; compressed
+  pages look the same at a small size. Phone photos keep their turn when
+  compressed (the turn is drawn into the pixels); mirrored photos, and
+  turned photos inside Word, PowerPoint or PDFs, are left as they are.
+  Not built: PDF to PowerPoint, PDF to Excel and PDF/A (reasons in
+  docs/TOOLS.md).
