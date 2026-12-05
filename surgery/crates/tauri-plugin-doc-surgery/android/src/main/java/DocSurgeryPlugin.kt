@@ -5,7 +5,16 @@ package app.surgeryforfiles.docsurgery
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.provider.DocumentsContract
+import android.webkit.MimeTypeMap
+import androidx.activity.result.ActivityResult
+import androidx.core.content.FileProvider
+import app.tauri.annotation.ActivityCallback
+import java.io.File
+import java.io.FileInputStream
 import android.view.DragAndDropPermissions
 import android.view.DragEvent
 import android.webkit.WebView
@@ -30,6 +39,33 @@ class StartHelperArgs {
     var port: Int = 47123
     lateinit var token: String
 }
+
+@InvokeArg
+class ShareArgs {
+    lateinit var paths: Array<String>
+    lateinit var mimes: Array<String>
+    var title: String = "Send to"
+}
+
+@InvokeArg
+class SaveFolderArgs {
+    lateinit var paths: Array<String>
+    lateinit var names: Array<String>
+    lateinit var mimes: Array<String>
+    /// A new folder with this name is made inside the picked folder.
+    lateinit var folder: String
+    /// Ask for a folder even when one was picked before.
+    var choose: Boolean = false
+}
+
+@InvokeArg
+class CopyArgs {
+    lateinit var text: String
+    var label: String = "Text"
+}
+
+private const val PREFS = "doc-surgery"
+private const val CLAUDE_FOLDER = "claudeFolder"
 
 private const val TERMUX = "com.termux"
 private const val RUN_COMMAND = "com.termux.permission.RUN_COMMAND"
@@ -208,6 +244,142 @@ class DocSurgeryPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve(res)
         } catch (e: Exception) {
             invoke.reject("Termux could not start the helper: ${e.message}")
+        }
+    }
+
+    // ---- Sending files to other apps (Claude and others) ----
+
+    /// Opens the Android share sheet with these files from the app's cache.
+    @Command
+    fun shareFiles(invoke: Invoke) {
+        val args = invoke.parseArgs(ShareArgs::class.java)
+        try {
+            val authority = activity.packageName + ".fileprovider"
+            val uris = ArrayList<Uri>()
+            for (p in args.paths) uris.add(FileProvider.getUriForFile(activity, authority, File(p)))
+            if (uris.isEmpty()) { invoke.reject("Nothing to share."); return }
+            val kinds = args.mimes.toSet()
+            val type = when {
+                kinds.size == 1 -> kinds.first()
+                kinds.all { it.startsWith("image/") } -> "image/*"
+                else -> "*/*"
+            }
+            val intent = if (uris.size == 1) {
+                Intent(Intent.ACTION_SEND).apply { putExtra(Intent.EXTRA_STREAM, uris[0]) }
+            } else {
+                Intent(Intent.ACTION_SEND_MULTIPLE).apply { putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris) }
+            }
+            intent.type = type
+            val clip = ClipData.newUri(activity.contentResolver, "files", uris[0])
+            for (u in uris.drop(1)) clip.addItem(ClipData.Item(u))
+            intent.clipData = clip
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val chooser = Intent.createChooser(intent, args.title)
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            activity.startActivity(chooser)
+            invoke.resolve(JSObject())
+        } catch (e: Exception) {
+            invoke.reject("Could not open the share sheet: ${e.message}")
+        }
+    }
+
+    private var pendingSave: SaveFolderArgs? = null
+
+    /// Saves files into a new folder inside a folder the user picks once
+    /// (remembered for next time), so they can be attached from any chat.
+    @Command
+    fun saveToFolder(invoke: Invoke) {
+        val args = invoke.parseArgs(SaveFolderArgs::class.java)
+        val saved = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(CLAUDE_FOLDER, null)
+        if (!args.choose && saved != null && canWrite(saved)) {
+            writeAll(invoke, Uri.parse(saved), args)
+            return
+        }
+        pendingSave = args
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(invoke, intent, "folderPicked")
+    }
+
+    @ActivityCallback
+    fun folderPicked(invoke: Invoke, result: ActivityResult) {
+        val uri = result.data?.data
+        val args = pendingSave
+        pendingSave = null
+        if (result.resultCode != Activity.RESULT_OK || uri == null || args == null) {
+            invoke.reject("No folder was picked.")
+            return
+        }
+        try {
+            activity.contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        } catch (e: Exception) {
+            // Still usable this once.
+        }
+        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(CLAUDE_FOLDER, uri.toString()).apply()
+        writeAll(invoke, uri, args)
+    }
+
+    private fun canWrite(tree: String): Boolean =
+        activity.contentResolver.persistedUriPermissions.any { it.uri.toString() == tree && it.isWritePermission }
+
+    private fun nameOf(uri: Uri): String? = try {
+        activity.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+    } catch (e: Exception) { null }
+
+    /// A MIME type the folder's provider will not "fix" by adding a second
+    /// extension (it would turn "notes.md" into "notes.md.txt").
+    private fun safeMime(name: String, mime: String): String {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        val known = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+        return if (known == ext) mime else "application/octet-stream"
+    }
+
+    private fun writeAll(invoke: Invoke, tree: Uri, args: SaveFolderArgs) {
+        Thread {
+            try {
+                val resolver = activity.contentResolver
+                val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+                val folder = DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, args.folder)
+                    ?: throw Exception("the folder could not be made")
+                var written = 0L
+                for (i in args.paths.indices) {
+                    val doc = DocumentsContract.createDocument(resolver, folder, safeMime(args.names[i], args.mimes[i]), args.names[i])
+                        ?: throw Exception("${args.names[i]} could not be made")
+                    resolver.openOutputStream(doc, "w")?.use { out ->
+                        FileInputStream(args.paths[i]).use { it.copyTo(out) }
+                    } ?: throw Exception("${args.names[i]} could not be written")
+                    // Read the size back to make sure it arrived whole.
+                    val size = resolver.openFileDescriptor(doc, "r")?.use { it.statSize } ?: -1L
+                    if (size != File(args.paths[i]).length()) throw Exception("${args.names[i]} did not arrive whole")
+                    written += size
+                }
+                val res = JSObject()
+                res.put("folder", nameOf(folder) ?: args.folder)
+                res.put("parent", nameOf(parent) ?: "")
+                res.put("count", args.paths.size)
+                res.put("bytes", written)
+                invoke.resolve(res)
+            } catch (e: Exception) {
+                invoke.reject("Could not save: ${e.message}")
+            }
+        }.start()
+    }
+
+    /// Puts text on the clipboard, to paste into any chat.
+    @Command
+    fun copyText(invoke: Invoke) {
+        val args = invoke.parseArgs(CopyArgs::class.java)
+        try {
+            val cm = activity.getSystemService(ClipboardManager::class.java)
+            cm.setPrimaryClip(ClipData.newPlainText(args.label, args.text))
+            invoke.resolve(JSObject())
+        } catch (e: Exception) {
+            invoke.reject("Could not copy: ${e.message}")
         }
     }
 }

@@ -209,3 +209,11 @@ patches and copies our code in. The submodule itself stays clean.
   Strong, Smallest in turn), and a note of what is still inside (pictures,
   video and sound, fonts, attached files) so a file that cannot shrink says
   why. Test: a 121 MB, 30-page photo PDF reached 3.7 MB in 7 s on a laptop.
+- **Send to Claude (1.4.0)**: when a file can't be made small enough, or is a
+  PowerPoint, it becomes files any Claude chat reads well: the text as
+  Markdown (slides with titles, tables and speaker notes; Word with tables,
+  headers and footers), the pages as PDF parts of at most 90 pages under a
+  chosen size, and optional page pictures. They go out through the share
+  sheet, are saved into a remembered folder (to attach from an existing
+  chat), or are copied as text. Compress offers it when a size can't be
+  reached.

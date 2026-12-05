@@ -14,6 +14,7 @@
 // is released before the state it borrows from (edition-2021 drop order).
 #![allow(clippy::let_and_return)]
 
+mod claude;
 mod helper;
 mod office;
 mod tools;
@@ -82,6 +83,10 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             tools::save_prepared,
             tools::open_locked,
             tools::convert_to_pdf,
+            claude::prepare_for_claude,
+            claude::share_for_claude,
+            claude::save_for_claude,
+            claude::copy_for_claude,
         ])
         .setup(|app, _api| {
             let root = app.path().app_data_dir()?.join("workspace");

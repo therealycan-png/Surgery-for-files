@@ -45,6 +45,7 @@ const PATHS: Record<string, string> = {
   crop: "M6 2v16h16 M2 6h16v16",
   lock: "M6 11h12v10H6z M9 11V7a3 3 0 0 1 6 0v4",
   unlock: "M6 11h12v10H6z M9 11V7a3 3 0 0 1 5.8-1",
+  send: "M4 12 20 4l-6 16-3-7z M11 13l9-9",
 };
 
 export function Icon({ name }: { name: keyof typeof PATHS | string }) {

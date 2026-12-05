@@ -200,6 +200,21 @@ export function installDevMock() {
         }
         return { token: "t3.zip", name: `${stem} pictures.zip`, mime: "application/zip", count: 4, message: "Found 4 picture(s)." };
       }
+      case "plugin:doc-surgery|prepare_for_claude": {
+        const stem = "Defense slides";
+        const files = [
+          { name: `${stem} - text.md`, mime: "text/markdown", bytes: 48211, what: "All the text", kind: "text" },
+          { name: `${stem} - part 1 of 2 (slides 1-70).pdf`, mime: "application/pdf", bytes: 24.1 * (1 << 20), what: "How slides 1-70 look", kind: "pdf" },
+          { name: `${stem} - part 2 of 2 (slides 71-140).pdf`, mime: "application/pdf", bytes: 19.7 * (1 << 20), what: "How slides 71-140 look", kind: "pdf" },
+        ].filter((f) => (f.kind === "text" ? args.options.text : args.options.pdf));
+        return { token: "0123456789abcdef", files, notes: args.options.pdf ? [] : [], total: files.reduce((n, f) => n + f.bytes, 0) };
+      }
+      case "plugin:doc-surgery|save_for_claude":
+        return { folder: args.folder, parent: "Claude", count: 3 };
+      case "plugin:doc-surgery|share_for_claude":
+        return null;
+      case "plugin:doc-surgery|copy_for_claude":
+        return 48211;
       case "plugin:doc-surgery|compress_pictures":
         return { token: "t4.zip", name: args.uris.length === 1 ? "photo (compressed).jpg" : "Pictures (compressed).zip", mime: "", count: args.uris.length, message: "8.4 MB → 1.1 MB (87% smaller)." };
       case "plugin:doc-surgery|save_prepared":

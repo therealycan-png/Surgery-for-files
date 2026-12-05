@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-save-for-claude"
+description = "Enables the save_for_claude command without any pre-configured scope."
+commands.allow = ["save_for_claude"]
+
+[[permission]]
+identifier = "deny-save-for-claude"
+description = "Denies the save_for_claude command without any pre-configured scope."
+commands.deny = ["save_for_claude"]

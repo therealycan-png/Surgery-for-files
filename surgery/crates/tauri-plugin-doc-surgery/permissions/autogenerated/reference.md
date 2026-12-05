@@ -35,6 +35,10 @@ Every Surgery for Files command. They read the files the user picks, work on pri
 - `allow-save-prepared`
 - `allow-open-locked`
 - `allow-convert-to-pdf`
+- `allow-prepare-for-claude`
+- `allow-share-for-claude`
+- `allow-save-for-claude`
+- `allow-copy-for-claude`
 
 ## Permission Table
 
@@ -145,6 +149,32 @@ Enables the convert_to_pdf command without any pre-configured scope.
 <td>
 
 Denies the convert_to_pdf command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-copy-for-claude`
+
+</td>
+<td>
+
+Enables the copy_for_claude command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-copy-for-claude`
+
+</td>
+<td>
+
+Denies the copy_for_claude command without any pre-configured scope.
 
 </td>
 </tr>
@@ -646,6 +676,32 @@ Denies the prepare_export command without any pre-configured scope.
 <tr>
 <td>
 
+`doc-surgery:allow-prepare-for-claude`
+
+</td>
+<td>
+
+Enables the prepare_for_claude command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-prepare-for-claude`
+
+</td>
+<td>
+
+Denies the prepare_for_claude command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `doc-surgery:allow-preview-line-at`
 
 </td>
@@ -724,6 +780,32 @@ Denies the render_page command without any pre-configured scope.
 <tr>
 <td>
 
+`doc-surgery:allow-save-for-claude`
+
+</td>
+<td>
+
+Enables the save_for_claude command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-save-for-claude`
+
+</td>
+<td>
+
+Denies the save_for_claude command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `doc-surgery:allow-save-prepared`
 
 </td>
@@ -743,6 +825,32 @@ Enables the save_prepared command without any pre-configured scope.
 <td>
 
 Denies the save_prepared command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-share-for-claude`
+
+</td>
+<td>
+
+Enables the share_for_claude command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-share-for-claude`
+
+</td>
+<td>
+
+Denies the share_for_claude command without any pre-configured scope.
 
 </td>
 </tr>

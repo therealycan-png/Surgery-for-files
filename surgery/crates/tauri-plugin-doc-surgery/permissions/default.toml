@@ -34,4 +34,8 @@ permissions = [
   "allow-save-prepared",
   "allow-open-locked",
   "allow-convert-to-pdf",
+  "allow-prepare-for-claude",
+  "allow-share-for-claude",
+  "allow-save-for-claude",
+  "allow-copy-for-claude",
 ]

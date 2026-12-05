@@ -18,7 +18,7 @@ export type ToolId =
   | "pdf-to-word" | "pdf-to-pictures" | "extract-pictures" | "pdf-to-text"
   | "edit-text" | "sign" | "watermark" | "numbers" | "crop"
   | "protect" | "unlock" | "redact"
-  | "batch";
+  | "batch" | "claude";
 
 /** What a tool works on: an open PDF, any open document, a Word or
  *  PowerPoint file, or nothing (it picks its own files). */
@@ -85,6 +85,12 @@ export const CATEGORIES: { name: string; tools: ToolDef[] }[] = [
       { id: "protect", label: "Protect", desc: "Save a copy that needs a password", icon: "lock", needs: "pdf" },
       { id: "unlock", label: "Unlock", desc: "Open a locked PDF with its password", icon: "unlock", needs: "none" },
       { id: "redact", label: "Redact", desc: "Black out private details for good", icon: "redact", needs: "pdf" },
+    ],
+  },
+  {
+    name: "Share",
+    tools: [
+      { id: "claude", label: "Send to Claude", desc: "Text and parts any Claude chat reads easily", icon: "send", needs: "doc" },
     ],
   },
   {
@@ -194,6 +200,8 @@ export interface ToolContext {
   toast: (text: string, tone?: "info" | "error") => void;
   addDocs: (docs: DocInfo[]) => void;
   onClose: () => void;
+  /** Switches to another tool for the same document. */
+  openTool: (id: ToolId) => void;
 }
 
 /** Saves a prepared file and says what happened. */
@@ -217,6 +225,7 @@ export function ToolDialog(props: ToolContext & { tool: ToolId }) {
       case "protect": return <ProtectTool {...props} />;
       case "pdf-to-pictures": return <PicturesTool {...props} />;
       case "sign": return <SignTool {...props} />;
+      case "claude": return <ClaudeTool {...props} />;
       default: return null;
     }
   })();
@@ -255,9 +264,34 @@ function CompressTool(ctx: ToolContext) {
   const [target, setTarget] = useState(() => (mb >= 10 ? Math.max(1, Math.round(mb * 0.3)) : Math.max(0.5, Math.round(mb * 5) / 10)));
   const what = ctx.doc.kind === "pdf" ? "pages and text" : "text and layout";
   const tooBig = mode === "size" && bytes > 0 && target >= mb;
+  const [missed, setMissed] = useState<number | null>(null);
+  if (missed !== null) {
+    return (
+      <Dialog title="Still over the size" onClose={ctx.onClose}
+        actions={<>
+          <Button label="Close" onClick={ctx.onClose} />
+          <Button label="Send to Claude instead" tone="primary" icon="send" onClick={() => ctx.openTool("claude")} />
+        </>}>
+        <div className="ds-tool-body">
+          <p>It is <strong>{humanSize(missed)}</strong> now, over the {target} MB you asked for. What is left can't be made smaller without spoiling it.</p>
+          <p>If this is for Claude, it does not need one small file: <strong>Send to Claude</strong> makes the text (tiny) and the pages in parts that each fit, for any chat, new or old.</p>
+        </div>
+      </Dialog>
+    );
+  }
+  const runCompress = async () => {
+    const ok = await ctx.edit(mode === "size" ? { op: "compress", level: "recommended", target_mb: target } : { op: "compress", level });
+    if (!ok || mode !== "size") return ok;
+    const now = (await api.listDocuments().catch(() => [] as DocInfo[])).find((d) => d.id === ctx.doc.id);
+    if (now && now.bytes > target * (1 << 20)) {
+      setMissed(now.bytes);
+      return false;
+    }
+    return ok;
+  };
   return (
     <Frame ctx={ctx} title={`Compress ${ctx.doc.name}`} action="Compress" ok={!tooBig && (mode === "level" || target > 0)}
-      onRun={() => ctx.edit(mode === "size" ? { op: "compress", level: "recommended", target_mb: target } : { op: "compress", level })}>
+      onRun={runCompress}>
       {bytes > 0 && <p className="ds-compress-now">Now <strong>{humanSize(bytes)}</strong></p>}
       <Choice label="How" value={mode} onChange={setMode} options={[
         { value: "size", label: "Aim for a size", hint: "Say how big it may be. The lightest level that fits is used." },
@@ -726,5 +760,87 @@ export function CompressPicturesDialog(props: Pick<ToolContext, "run" | "toast" 
       ]} />
       <p className="ds-small">JPG stays JPG and PNG stays PNG (see-through parts are kept). Phone photos stay the right way up. Several pictures are saved together as one ZIP; your originals are not changed.</p>
     </Frame>
+  );
+}
+
+// ---- Send to Claude ----
+
+const FOLDER_KEY = "ds-claude-folder";
+
+function ClaudeTool(ctx: ToolContext) {
+  const office = ctx.doc.kind !== "pdf";
+  const [text, setText] = useState(true);
+  const [pdf, setPdf] = useState(true);
+  const [pictures, setPictures] = useState(false);
+  const [maxMb, setMaxMb] = useState(25);
+  const [pack, setPack] = useState<api.ClaudePack | null>(null);
+  const [savedTo, setSavedTo] = useState<string | null>(() => {
+    try { return localStorage.getItem(FOLDER_KEY); } catch { return null; }
+  });
+  const stem = ctx.doc.name.replace(/\.[^.]+$/, "");
+
+  if (!pack) {
+    return (
+      <Frame ctx={ctx} title="Send to Claude" action="Make the files" ok={text || pdf || pictures}
+        onRun={async () => {
+          const made = await ctx.run("Making files for Claude…", () => api.prepareForClaude(ctx.doc.id, { text, pdf, pictures, max_mb: maxMb }));
+          if (made) setPack(made);
+          return false;
+        }}>
+        <p className="ds-small">Makes files that any Claude chat reads easily: the Claude app, Claude Code and Cowork. Nothing is sent until you share, save or paste them.</p>
+        <fieldset className="ds-choice ds-claude-kinds">
+          <legend>What to make</legend>
+          <label className="ds-check"><input type="checkbox" checked={text} onChange={(e) => setText(e.target.checked)} />
+            <span><strong>The text</strong> · smallest and easiest for Claude. Every {office && ctx.doc.kind === "pptx" ? "slide with its speaker notes" : "page"} in order, tables as tables.</span></label>
+          <label className="ds-check"><input type="checkbox" checked={pdf} onChange={(e) => setPdf(e.target.checked)} />
+            <span><strong>How the pages look</strong> (PDF) · in parts of at most 90 pages, each under the size below.{office ? " Needs the helper for Word and PowerPoint." : ""}</span></label>
+          <label className="ds-check"><input type="checkbox" checked={pictures} onChange={(e) => setPictures(e.target.checked)} />
+            <span><strong>{office ? "Pictures" : "Each page as a picture"}</strong> · {office ? "each slide or page as a JPG with the helper, or else the pictures inside." : "JPG files, for chats that take pictures but not PDFs."}</span></label>
+        </fieldset>
+        <Num label="Largest file" unit="MB" value={maxMb} min={1} max={500} onChange={setMaxMb} />
+      </Frame>
+    );
+  }
+
+  const texts = pack.files.filter((f) => f.kind === "text");
+  const save = async (choose: boolean) => {
+    const done = await ctx.run("Saving…", () => api.saveForClaude(pack.token, `${stem} for Claude`, choose));
+    if (!done) return;
+    const where = done.parent ? `${done.parent} › ${done.folder}` : done.folder;
+    try { localStorage.setItem(FOLDER_KEY, done.parent || done.folder); } catch { /* fine */ }
+    setSavedTo(done.parent || done.folder);
+    ctx.toast(`Saved ${done.count} file${done.count === 1 ? "" : "s"} in ${where}. In any chat, tap + and pick them from there.`);
+  };
+  return (
+    <Dialog title="Ready for Claude" onClose={ctx.onClose}
+      actions={<>
+        <Button label="Close" onClick={ctx.onClose} />
+        <Button label="Share…" icon="send" onClick={() => ctx.run("Opening…", () => api.shareForClaude(pack.token))} />
+        <Button label={savedTo ? `Save to ${savedTo}` : "Save to a folder"} tone="primary" icon="save" onClick={() => save(false)} />
+      </>}>
+      <div className="ds-tool-body">
+        <p className="ds-small">{pack.files.length} file{pack.files.length === 1 ? "" : "s"}, {api.humanSize(pack.total)} in all. Send them in this order.</p>
+        <ul className="ds-pack">
+          {pack.files.map((f) => (
+            <li key={f.name}>
+              <Icon name={f.kind === "text" ? "text" : f.kind === "pdf" ? "pages" : "image"} />
+              <span className="ds-pack-name">{f.name}<small>{f.what} · {api.humanSize(f.bytes)}</small></span>
+              {f.kind === "text" && (
+                <Button label="Copy" onClick={async () => {
+                  const n = await ctx.run("Copying…", () => api.copyForClaude(pack.token, f.name));
+                  if (n !== undefined) ctx.toast(`Copied ${n.toLocaleString()} characters. Paste them into any chat.`);
+                }} />
+              )}
+            </li>
+          ))}
+        </ul>
+        {pack.notes.map((n) => <p key={n} className="ds-note">{n}</p>)}
+        <div className="ds-howto">
+          <p><strong>A chat you already have:</strong> save to a folder, then in that chat tap <strong>+</strong> › Files and pick them.{texts.length ? " Or tap Copy and paste the text." : ""}</p>
+          <p><strong>A new chat:</strong> Share… › Claude.</p>
+          {savedTo && <button className="ds-linklike" onClick={() => save(true)}>Save to a different folder</button>}
+        </div>
+      </div>
+    </Dialog>
   );
 }

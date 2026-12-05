@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-share-for-claude"
+description = "Enables the share_for_claude command without any pre-configured scope."
+commands.allow = ["share_for_claude"]
+
+[[permission]]
+identifier = "deny-share-for-claude"
+description = "Denies the share_for_claude command without any pre-configured scope."
+commands.deny = ["share_for_claude"]

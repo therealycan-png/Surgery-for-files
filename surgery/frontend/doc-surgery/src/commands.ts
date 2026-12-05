@@ -284,3 +284,15 @@ export async function pickFilesOf(name: string, extensions: string[], multiple =
   if (!picked) return [];
   return Array.isArray(picked) ? picked : [picked];
 }
+
+// ---- Send to Claude ----
+
+export interface ClaudeOptions { text: boolean; pdf: boolean; pictures: boolean; max_mb: number }
+export interface PackFile { name: string; mime: string; bytes: number; what: string; kind: "text" | "pdf" | "picture" }
+export interface ClaudePack { token: string; files: PackFile[]; notes: string[]; total: number }
+export interface SavedFolder { folder: string; parent: string; count: number }
+
+export const prepareForClaude = (id: string, options: ClaudeOptions) => invoke<ClaudePack>(cmd("prepare_for_claude"), { id, options });
+export const shareForClaude = (token: string, only?: string[]) => invoke<void>(cmd("share_for_claude"), { token, only: only ?? null });
+export const saveForClaude = (token: string, folder: string, choose: boolean) => invoke<SavedFolder>(cmd("save_for_claude"), { token, folder, choose });
+export const copyForClaude = (token: string, name: string) => invoke<number>(cmd("copy_for_claude"), { token, name });

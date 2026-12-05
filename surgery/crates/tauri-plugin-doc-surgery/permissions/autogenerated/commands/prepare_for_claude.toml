@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-prepare-for-claude"
+description = "Enables the prepare_for_claude command without any pre-configured scope."
+commands.allow = ["prepare_for_claude"]
+
+[[permission]]
+identifier = "deny-prepare-for-claude"
+description = "Denies the prepare_for_claude command without any pre-configured scope."
+commands.deny = ["prepare_for_claude"]

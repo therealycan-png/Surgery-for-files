@@ -7,7 +7,7 @@ when every one of its leaves can be done well. If a leaf cannot (for
 example, a check that would prove the result is good), the tool is marked
 **not built** with the reason, instead of shipping a poor result.
 
-Status: ✅ built · 🆕 built in the tools round (1.3.0, compression reworked in 1.3.1) · ⛔ not built (reason given)
+Status: ✅ built · 🆕 built in the tools round (1.3.0, compression reworked in 1.3.1, Send to Claude in 1.4.0) · ⛔ not built (reason given)
 
 ```mermaid
 mindmap
@@ -59,6 +59,11 @@ mindmap
     Batch
       One change on many files ✅
       Compress, watermark, page numbers 🆕
+    Share
+      Send to Claude 🆕
+        Text as Markdown
+        PDF parts under a size
+        Page pictures or pictures inside
 ```
 
 ## The leaf template (applied to every tool)
@@ -73,6 +78,42 @@ Tool
 ```
 
 ## Expanded branches
+
+### Share › Send to Claude
+
+New in 1.4.0. For a file that is still too big, or a PowerPoint Claude
+should read slide by slide: it makes files that any Claude chat (the Claude
+app, Claude Code, Cowork) reads well, and sends them three ways.
+
+```
+Send to Claude
+├── Options
+│   ├── The text       on by default; the smallest and clearest for Claude
+│   ├── How it looks   PDF, on by default; Word and PowerPoint need the helper
+│   ├── Pictures       off by default; each page or slide as a JPG (helper),
+│   │                  else the pictures inside the file
+│   └── Largest file   25 MB by default
+├── Engine (doc_core::claude::make)
+│   ├── Text      one Markdown file: "## Page N" for PDFs; for slides the
+│   │             title, text, tables as tables, picture names and the
+│   │             speaker notes; for Word the paragraphs, tables, picture
+│   │             names, headers and footers. Over 200,000 characters it is
+│   │             cut at paragraph breaks into "text part k of n".
+│   ├── PDF       equal parts of at most 90 pages ("part 1 of 3 (pages
+│   │             1-67)"); a part over the size is compressed toward it
+│   │             (compress::to_size), then halved until each part fits
+│   └── Pictures  JPEG at 1568 px on the long edge, named by page or slide
+├── Check    every PDF part opens and its pages match the source pages in
+│            order; every file is under the size; the original is untouched
+└── Output   a list "send them in this order", then
+    ├── Share…            the Android share sheet (pick Claude) for a new chat
+    ├── Save to a folder  a new folder inside a folder you pick once
+    │                     (remembered); in any chat, new or old, tap + and
+    │                     pick the files
+    └── Copy              the text of a Markdown file, to paste in any chat
+```
+
+Offered by Compress when "aim for a size" cannot reach the size.
 
 ### Optimize › Compress
 

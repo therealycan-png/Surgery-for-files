@@ -27,5 +27,9 @@ kotlin {
 }
 
 dependencies {
+    // FileProvider (share files with other apps) and activity results
+    // (folder picker), both already in the app.
+    implementation("androidx.core:core:1.13.1")
+    implementation("androidx.activity:activity:1.10.1")
     implementation(project(":tauri-android"))
 }

@@ -438,7 +438,8 @@ export function DocsWorkspace() {
       )}
       {tool && (
         <ToolDialog tool={tool.id} doc={docs.find((d) => d.id === tool.doc.id) ?? tool.doc} run={run} toast={toasts.push} addDocs={addDocs}
-          edit={(e, done) => editDoc(docs.find((d) => d.id === tool.doc.id) ?? tool.doc, e, done)} onClose={() => setTool(null)} />
+          edit={(e, done) => editDoc(docs.find((d) => d.id === tool.doc.id) ?? tool.doc, e, done)} onClose={() => setTool(null)}
+          openTool={(id) => setTool({ id, doc: docs.find((d) => d.id === tool.doc.id) ?? tool.doc })} />
       )}
       {dialog === "compress-pictures" && <CompressPicturesDialog run={run} toast={toasts.push} onClose={() => setDialog(null)} />}
       {dialog === "any-to-pdf" && <AnyToPdfDialog onClose={() => setDialog(null)} onPick={async () => {

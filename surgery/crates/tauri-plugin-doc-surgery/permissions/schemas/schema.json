@@ -343,6 +343,18 @@
           "markdownDescription": "Denies the convert_to_pdf command without any pre-configured scope."
         },
         {
+          "description": "Enables the copy_for_claude command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-copy-for-claude",
+          "markdownDescription": "Enables the copy_for_claude command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the copy_for_claude command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-copy-for-claude",
+          "markdownDescription": "Denies the copy_for_claude command without any pre-configured scope."
+        },
+        {
           "description": "Enables the engine_info command without any pre-configured scope.",
           "type": "string",
           "const": "allow-engine-info",
@@ -571,6 +583,18 @@
           "markdownDescription": "Denies the prepare_export command without any pre-configured scope."
         },
         {
+          "description": "Enables the prepare_for_claude command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-prepare-for-claude",
+          "markdownDescription": "Enables the prepare_for_claude command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the prepare_for_claude command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-prepare-for-claude",
+          "markdownDescription": "Denies the prepare_for_claude command without any pre-configured scope."
+        },
+        {
           "description": "Enables the preview_line_at command without any pre-configured scope.",
           "type": "string",
           "const": "allow-preview-line-at",
@@ -607,6 +631,18 @@
           "markdownDescription": "Denies the render_page command without any pre-configured scope."
         },
         {
+          "description": "Enables the save_for_claude command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-for-claude",
+          "markdownDescription": "Enables the save_for_claude command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_for_claude command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-for-claude",
+          "markdownDescription": "Denies the save_for_claude command without any pre-configured scope."
+        },
+        {
           "description": "Enables the save_prepared command without any pre-configured scope.",
           "type": "string",
           "const": "allow-save-prepared",
@@ -617,6 +653,18 @@
           "type": "string",
           "const": "deny-save-prepared",
           "markdownDescription": "Denies the save_prepared command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the share_for_claude command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-share-for-claude",
+          "markdownDescription": "Enables the share_for_claude command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the share_for_claude command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-share-for-claude",
+          "markdownDescription": "Denies the share_for_claude command without any pre-configured scope."
         },
         {
           "description": "Enables the split_document command without any pre-configured scope.",
@@ -667,10 +715,10 @@
           "markdownDescription": "Denies the undo command without any pre-configured scope."
         },
         {
-          "description": "Every Surgery for Files command. They read the files the user picks, work on private copies, write only to new files the user creates, and talk only to the optional helper on this device (127.0.0.1).\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-list-documents`\n- `allow-open-documents`\n- `allow-render-page`\n- `allow-pdf-text-lines`\n- `allow-apply-edit`\n- `allow-split-document`\n- `allow-undo`\n- `allow-redo`\n- `allow-close-document`\n- `allow-suggested-name`\n- `allow-export-document`\n- `allow-export-text`\n- `allow-office-items`\n- `allow-office-slides`\n- `allow-office-placeholders`\n- `allow-office-image`\n- `allow-office-preview`\n- `allow-export-office-pdf`\n- `allow-office-to-pdf-document`\n- `allow-pdf-to-word`\n- `allow-preview-line-at`\n- `allow-helper-status`\n- `allow-helper-start`\n- `allow-take-incoming`\n- `allow-persist-access`\n- `allow-prepare-export`\n- `allow-compress-pictures`\n- `allow-save-prepared`\n- `allow-open-locked`\n- `allow-convert-to-pdf`",
+          "description": "Every Surgery for Files command. They read the files the user picks, work on private copies, write only to new files the user creates, and talk only to the optional helper on this device (127.0.0.1).\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-list-documents`\n- `allow-open-documents`\n- `allow-render-page`\n- `allow-pdf-text-lines`\n- `allow-apply-edit`\n- `allow-split-document`\n- `allow-undo`\n- `allow-redo`\n- `allow-close-document`\n- `allow-suggested-name`\n- `allow-export-document`\n- `allow-export-text`\n- `allow-office-items`\n- `allow-office-slides`\n- `allow-office-placeholders`\n- `allow-office-image`\n- `allow-office-preview`\n- `allow-export-office-pdf`\n- `allow-office-to-pdf-document`\n- `allow-pdf-to-word`\n- `allow-preview-line-at`\n- `allow-helper-status`\n- `allow-helper-start`\n- `allow-take-incoming`\n- `allow-persist-access`\n- `allow-prepare-export`\n- `allow-compress-pictures`\n- `allow-save-prepared`\n- `allow-open-locked`\n- `allow-convert-to-pdf`\n- `allow-prepare-for-claude`\n- `allow-share-for-claude`\n- `allow-save-for-claude`\n- `allow-copy-for-claude`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Every Surgery for Files command. They read the files the user picks, work on private copies, write only to new files the user creates, and talk only to the optional helper on this device (127.0.0.1).\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-list-documents`\n- `allow-open-documents`\n- `allow-render-page`\n- `allow-pdf-text-lines`\n- `allow-apply-edit`\n- `allow-split-document`\n- `allow-undo`\n- `allow-redo`\n- `allow-close-document`\n- `allow-suggested-name`\n- `allow-export-document`\n- `allow-export-text`\n- `allow-office-items`\n- `allow-office-slides`\n- `allow-office-placeholders`\n- `allow-office-image`\n- `allow-office-preview`\n- `allow-export-office-pdf`\n- `allow-office-to-pdf-document`\n- `allow-pdf-to-word`\n- `allow-preview-line-at`\n- `allow-helper-status`\n- `allow-helper-start`\n- `allow-take-incoming`\n- `allow-persist-access`\n- `allow-prepare-export`\n- `allow-compress-pictures`\n- `allow-save-prepared`\n- `allow-open-locked`\n- `allow-convert-to-pdf`"
+          "markdownDescription": "Every Surgery for Files command. They read the files the user picks, work on private copies, write only to new files the user creates, and talk only to the optional helper on this device (127.0.0.1).\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-list-documents`\n- `allow-open-documents`\n- `allow-render-page`\n- `allow-pdf-text-lines`\n- `allow-apply-edit`\n- `allow-split-document`\n- `allow-undo`\n- `allow-redo`\n- `allow-close-document`\n- `allow-suggested-name`\n- `allow-export-document`\n- `allow-export-text`\n- `allow-office-items`\n- `allow-office-slides`\n- `allow-office-placeholders`\n- `allow-office-image`\n- `allow-office-preview`\n- `allow-export-office-pdf`\n- `allow-office-to-pdf-document`\n- `allow-pdf-to-word`\n- `allow-preview-line-at`\n- `allow-helper-status`\n- `allow-helper-start`\n- `allow-take-incoming`\n- `allow-persist-access`\n- `allow-prepare-export`\n- `allow-compress-pictures`\n- `allow-save-prepared`\n- `allow-open-locked`\n- `allow-convert-to-pdf`\n- `allow-prepare-for-claude`\n- `allow-share-for-claude`\n- `allow-save-for-claude`\n- `allow-copy-for-claude`"
         }
       ]
     }

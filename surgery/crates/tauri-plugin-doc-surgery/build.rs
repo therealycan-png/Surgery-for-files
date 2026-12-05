@@ -32,6 +32,10 @@ const COMMANDS: &[&str] = &[
     "save_prepared",
     "open_locked",
     "convert_to_pdf",
+    "prepare_for_claude",
+    "share_for_claude",
+    "save_for_claude",
+    "copy_for_claude",
 ];
 
 fn main() {
