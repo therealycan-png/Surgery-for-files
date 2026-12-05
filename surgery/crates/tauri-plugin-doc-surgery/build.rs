@@ -25,6 +25,7 @@ const COMMANDS: &[&str] = &[
     "preview_line_at",
     "helper_status",
     "helper_start",
+    "open_termux",
     "take_incoming",
     "persist_access",
     "prepare_export",

@@ -185,6 +185,7 @@ export const officeToPdfDocument = (id: string) => invoke<DocInfo>(cmd("office_t
 export const pdfToWord = (id: string) => invoke<DocInfo>(cmd("pdf_to_word"), { id });
 
 export const helperStatus = () => invoke<HelperStatus>(cmd("helper_status"));
+export const openTermux = () => invoke<void>(cmd("open_termux"));
 export const helperStart = () => invoke<{ running: boolean; asked_permission: boolean }>(cmd("helper_start"));
 export const takeIncoming = () => invoke<string[]>(cmd("take_incoming"));
 export const persistAccess = (uri: string) => invoke<boolean>(cmd("persist_access"), { uri });

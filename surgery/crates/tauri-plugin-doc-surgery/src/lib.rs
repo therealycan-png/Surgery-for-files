@@ -76,6 +76,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             office::preview_line_at,
             helper::helper_status,
             helper::helper_start,
+            helper::open_termux,
             take_incoming,
             persist_access,
             tools::prepare_export,

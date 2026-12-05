@@ -28,6 +28,7 @@ Every Surgery for Files command. They read the files the user picks, work on pri
 - `allow-preview-line-at`
 - `allow-helper-status`
 - `allow-helper-start`
+- `allow-open-termux`
 - `allow-take-incoming`
 - `allow-persist-access`
 - `allow-prepare-export`
@@ -565,6 +566,32 @@ Enables the open_locked command without any pre-configured scope.
 <td>
 
 Denies the open_locked command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-open-termux`
+
+</td>
+<td>
+
+Enables the open_termux command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-open-termux`
+
+</td>
+<td>
+
+Denies the open_termux command without any pre-configured scope.
 
 </td>
 </tr>

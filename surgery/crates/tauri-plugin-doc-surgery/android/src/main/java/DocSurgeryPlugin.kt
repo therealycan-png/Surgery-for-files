@@ -247,6 +247,22 @@ class DocSurgeryPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /// Opens Termux, to paste the helper's install line.
+    @Command
+    fun openTermux(invoke: Invoke) {
+        val intent = activity.packageManager.getLaunchIntentForPackage(TERMUX)
+        if (intent == null) {
+            invoke.reject("Termux is not installed.")
+            return
+        }
+        try {
+            activity.startActivity(intent)
+            invoke.resolve(JSObject())
+        } catch (e: Exception) {
+            invoke.reject("Could not open Termux: ${e.message}")
+        }
+    }
+
     // ---- Sending files to other apps (Claude and others) ----
 
     /// Opens the Android share sheet with these files from the app's cache.

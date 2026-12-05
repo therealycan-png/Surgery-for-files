@@ -162,7 +162,7 @@ pub async fn helper_start<R: Runtime>(app: AppHandle<R>) -> Result<Started, Stri
             }
             std::thread::sleep(Duration::from_millis(500));
         }
-        Err("Termux did not start the helper. Open Termux once, make sure the installer finished, then try again.".into())
+        Err("Termux did not start the helper. If Termux said \"allow-external-apps\", the helper is not installed yet: tap Copy below, then Open Termux, paste the line and press Enter. When it says Done, come back and try again.".into())
     })
     .await
 }
@@ -189,6 +189,24 @@ fn availability<R: Runtime>(_app: &AppHandle<R>) -> (bool, bool) {
 }
 
 /// Returns true when Android had to ask for the permission first.
+/// Opens Termux (to paste the install line).
+#[tauri::command]
+pub async fn open_termux<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    crate::blocking(move || open_termux_app(&app)).await
+}
+
+#[cfg(target_os = "android")]
+fn open_termux_app<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let state = app.state::<Shared<R>>();
+    let _: serde_json::Value = state.android.run_mobile_plugin("openTermux", ()).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[cfg(not(target_os = "android"))]
+fn open_termux_app<R: Runtime>(_app: &AppHandle<R>) -> Result<(), String> {
+    Err("Termux is on the tablet".into())
+}
+
 #[cfg(target_os = "android")]
 fn start_in_termux<R: Runtime>(app: &AppHandle<R>, c: &Config) -> Result<bool, String> {
     #[derive(Serialize)]

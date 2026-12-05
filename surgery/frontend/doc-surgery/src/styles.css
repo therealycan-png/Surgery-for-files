@@ -186,7 +186,7 @@
 .ds-helper p { color: var(--ds-muted); }
 .ds-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
 .ds-code { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
-.ds-code code, .ds-helper code { flex: 1; padding: 8px 10px; border-radius: 8px; background: var(--ds-bg); font: 0.8rem/1.4 ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }
+.ds-code code, .ds-helper code { flex: 1; padding: 8px 10px; border-radius: 8px; background: var(--ds-bg); font: 0.8rem/1.4 ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .ds-muted { color: var(--ds-muted); }
 .ds-error-text { color: var(--ds-danger); }
 .ds-wait { color: var(--ds-muted); padding: 16px; }
@@ -356,3 +356,4 @@
 
 .ds-groups { margin: 10px 0; }
 .ds-group-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.ds-step-action { margin-top: 6px; }

@@ -235,3 +235,7 @@ patches and copies our code in. The submodule itself stays clean.
   instead of failing with "tap Start helper". MuPDF 1.27's own Office
   reader was tried as a no-helper way to draw slides: it turns slides into
   flowing text with no layout, so it is not used.
+- **Helper setup in the app (1.4.4)**: the helper card always shows the
+  three set-up steps with a Copy button for the install line and an Open
+  Termux button, and a failed start explains Termux's "allow-external-apps"
+  message (it means the installer has not been run yet).

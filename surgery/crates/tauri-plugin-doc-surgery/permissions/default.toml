@@ -27,6 +27,7 @@ permissions = [
   "allow-preview-line-at",
   "allow-helper-status",
   "allow-helper-start",
+  "allow-open-termux",
   "allow-take-incoming",
   "allow-persist-access",
   "allow-prepare-export",
