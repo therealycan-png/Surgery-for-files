@@ -29,4 +29,9 @@ permissions = [
   "allow-helper-start",
   "allow-take-incoming",
   "allow-persist-access",
+  "allow-prepare-export",
+  "allow-compress-pictures",
+  "allow-save-prepared",
+  "allow-open-locked",
+  "allow-convert-to-pdf",
 ]

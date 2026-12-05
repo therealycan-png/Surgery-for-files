@@ -30,6 +30,11 @@ Every Surgery for Files command. They read the files the user picks, work on pri
 - `allow-helper-start`
 - `allow-take-incoming`
 - `allow-persist-access`
+- `allow-prepare-export`
+- `allow-compress-pictures`
+- `allow-save-prepared`
+- `allow-open-locked`
+- `allow-convert-to-pdf`
 
 ## Permission Table
 
@@ -88,6 +93,58 @@ Enables the close_document command without any pre-configured scope.
 <td>
 
 Denies the close_document command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-compress-pictures`
+
+</td>
+<td>
+
+Enables the compress_pictures command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-compress-pictures`
+
+</td>
+<td>
+
+Denies the compress_pictures command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-convert-to-pdf`
+
+</td>
+<td>
+
+Enables the convert_to_pdf command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-convert-to-pdf`
+
+</td>
+<td>
+
+Denies the convert_to_pdf command without any pre-configured scope.
 
 </td>
 </tr>
@@ -459,6 +516,32 @@ Denies the open_documents command without any pre-configured scope.
 <tr>
 <td>
 
+`doc-surgery:allow-open-locked`
+
+</td>
+<td>
+
+Enables the open_locked command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-open-locked`
+
+</td>
+<td>
+
+Denies the open_locked command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `doc-surgery:allow-pdf-text-lines`
 
 </td>
@@ -537,6 +620,32 @@ Denies the persist_access command without any pre-configured scope.
 <tr>
 <td>
 
+`doc-surgery:allow-prepare-export`
+
+</td>
+<td>
+
+Enables the prepare_export command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-prepare-export`
+
+</td>
+<td>
+
+Denies the prepare_export command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `doc-surgery:allow-preview-line-at`
 
 </td>
@@ -608,6 +717,32 @@ Enables the render_page command without any pre-configured scope.
 <td>
 
 Denies the render_page command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-save-prepared`
+
+</td>
+<td>
+
+Enables the save_prepared command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-save-prepared`
+
+</td>
+<td>
+
+Denies the save_prepared command without any pre-configured scope.
 
 </td>
 </tr>

@@ -32,7 +32,7 @@ from urllib.parse import parse_qs, urlparse
 
 VERSION = "1"
 MAX_BODY = 500 * 1024 * 1024
-ALLOWED_IN = {"docx", "pptx", "doc", "ppt", "odt", "odp", "xlsx", "rtf", "txt"}
+ALLOWED_IN = {"docx", "pptx", "doc", "ppt", "odt", "odp", "odg", "xlsx", "xls", "ods", "csv", "rtf", "txt", "html", "htm"}
 STATE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "surgery-helper"
 PROFILE = STATE / "lo-profile"
 USER_FONTS = [

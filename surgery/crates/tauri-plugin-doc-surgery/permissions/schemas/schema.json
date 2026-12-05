@@ -319,6 +319,30 @@
           "markdownDescription": "Denies the close_document command without any pre-configured scope."
         },
         {
+          "description": "Enables the compress_pictures command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-compress-pictures",
+          "markdownDescription": "Enables the compress_pictures command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the compress_pictures command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-compress-pictures",
+          "markdownDescription": "Denies the compress_pictures command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the convert_to_pdf command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-convert-to-pdf",
+          "markdownDescription": "Enables the convert_to_pdf command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the convert_to_pdf command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-convert-to-pdf",
+          "markdownDescription": "Denies the convert_to_pdf command without any pre-configured scope."
+        },
+        {
           "description": "Enables the engine_info command without any pre-configured scope.",
           "type": "string",
           "const": "allow-engine-info",
@@ -487,6 +511,18 @@
           "markdownDescription": "Denies the open_documents command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_locked command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-locked",
+          "markdownDescription": "Enables the open_locked command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_locked command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-locked",
+          "markdownDescription": "Denies the open_locked command without any pre-configured scope."
+        },
+        {
           "description": "Enables the pdf_text_lines command without any pre-configured scope.",
           "type": "string",
           "const": "allow-pdf-text-lines",
@@ -523,6 +559,18 @@
           "markdownDescription": "Denies the persist_access command without any pre-configured scope."
         },
         {
+          "description": "Enables the prepare_export command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-prepare-export",
+          "markdownDescription": "Enables the prepare_export command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the prepare_export command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-prepare-export",
+          "markdownDescription": "Denies the prepare_export command without any pre-configured scope."
+        },
+        {
           "description": "Enables the preview_line_at command without any pre-configured scope.",
           "type": "string",
           "const": "allow-preview-line-at",
@@ -557,6 +605,18 @@
           "type": "string",
           "const": "deny-render-page",
           "markdownDescription": "Denies the render_page command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_prepared command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-prepared",
+          "markdownDescription": "Enables the save_prepared command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_prepared command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-prepared",
+          "markdownDescription": "Denies the save_prepared command without any pre-configured scope."
         },
         {
           "description": "Enables the split_document command without any pre-configured scope.",
@@ -607,10 +667,10 @@
           "markdownDescription": "Denies the undo command without any pre-configured scope."
         },
         {
-          "description": "Every Surgery for Files command. They read the files the user picks, work on private copies, write only to new files the user creates, and talk only to the optional helper on this device (127.0.0.1).\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-list-documents`\n- `allow-open-documents`\n- `allow-render-page`\n- `allow-pdf-text-lines`\n- `allow-apply-edit`\n- `allow-split-document`\n- `allow-undo`\n- `allow-redo`\n- `allow-close-document`\n- `allow-suggested-name`\n- `allow-export-document`\n- `allow-export-text`\n- `allow-office-items`\n- `allow-office-slides`\n- `allow-office-placeholders`\n- `allow-office-image`\n- `allow-office-preview`\n- `allow-export-office-pdf`\n- `allow-office-to-pdf-document`\n- `allow-pdf-to-word`\n- `allow-preview-line-at`\n- `allow-helper-status`\n- `allow-helper-start`\n- `allow-take-incoming`\n- `allow-persist-access`",
+          "description": "Every Surgery for Files command. They read the files the user picks, work on private copies, write only to new files the user creates, and talk only to the optional helper on this device (127.0.0.1).\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-list-documents`\n- `allow-open-documents`\n- `allow-render-page`\n- `allow-pdf-text-lines`\n- `allow-apply-edit`\n- `allow-split-document`\n- `allow-undo`\n- `allow-redo`\n- `allow-close-document`\n- `allow-suggested-name`\n- `allow-export-document`\n- `allow-export-text`\n- `allow-office-items`\n- `allow-office-slides`\n- `allow-office-placeholders`\n- `allow-office-image`\n- `allow-office-preview`\n- `allow-export-office-pdf`\n- `allow-office-to-pdf-document`\n- `allow-pdf-to-word`\n- `allow-preview-line-at`\n- `allow-helper-status`\n- `allow-helper-start`\n- `allow-take-incoming`\n- `allow-persist-access`\n- `allow-prepare-export`\n- `allow-compress-pictures`\n- `allow-save-prepared`\n- `allow-open-locked`\n- `allow-convert-to-pdf`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Every Surgery for Files command. They read the files the user picks, work on private copies, write only to new files the user creates, and talk only to the optional helper on this device (127.0.0.1).\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-list-documents`\n- `allow-open-documents`\n- `allow-render-page`\n- `allow-pdf-text-lines`\n- `allow-apply-edit`\n- `allow-split-document`\n- `allow-undo`\n- `allow-redo`\n- `allow-close-document`\n- `allow-suggested-name`\n- `allow-export-document`\n- `allow-export-text`\n- `allow-office-items`\n- `allow-office-slides`\n- `allow-office-placeholders`\n- `allow-office-image`\n- `allow-office-preview`\n- `allow-export-office-pdf`\n- `allow-office-to-pdf-document`\n- `allow-pdf-to-word`\n- `allow-preview-line-at`\n- `allow-helper-status`\n- `allow-helper-start`\n- `allow-take-incoming`\n- `allow-persist-access`"
+          "markdownDescription": "Every Surgery for Files command. They read the files the user picks, work on private copies, write only to new files the user creates, and talk only to the optional helper on this device (127.0.0.1).\n#### This default permission set includes:\n\n- `allow-engine-info`\n- `allow-list-documents`\n- `allow-open-documents`\n- `allow-render-page`\n- `allow-pdf-text-lines`\n- `allow-apply-edit`\n- `allow-split-document`\n- `allow-undo`\n- `allow-redo`\n- `allow-close-document`\n- `allow-suggested-name`\n- `allow-export-document`\n- `allow-export-text`\n- `allow-office-items`\n- `allow-office-slides`\n- `allow-office-placeholders`\n- `allow-office-image`\n- `allow-office-preview`\n- `allow-export-office-pdf`\n- `allow-office-to-pdf-document`\n- `allow-pdf-to-word`\n- `allow-preview-line-at`\n- `allow-helper-status`\n- `allow-helper-start`\n- `allow-take-incoming`\n- `allow-persist-access`\n- `allow-prepare-export`\n- `allow-compress-pictures`\n- `allow-save-prepared`\n- `allow-open-locked`\n- `allow-convert-to-pdf`"
         }
       ]
     }

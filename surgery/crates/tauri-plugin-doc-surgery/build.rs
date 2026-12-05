@@ -27,6 +27,11 @@ const COMMANDS: &[&str] = &[
     "helper_start",
     "take_incoming",
     "persist_access",
+    "prepare_export",
+    "compress_pictures",
+    "save_prepared",
+    "open_locked",
+    "convert_to_pdf",
 ];
 
 fn main() {

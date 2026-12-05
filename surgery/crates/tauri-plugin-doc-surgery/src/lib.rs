@@ -16,6 +16,7 @@
 
 mod helper;
 mod office;
+mod tools;
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -76,6 +77,11 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             helper::helper_start,
             take_incoming,
             persist_access,
+            tools::prepare_export,
+            tools::compress_pictures,
+            tools::save_prepared,
+            tools::open_locked,
+            tools::convert_to_pdf,
         ])
         .setup(|app, _api| {
             let root = app.path().app_data_dir()?.join("workspace");
@@ -105,7 +111,7 @@ struct EngineInfo {
 fn engine_info() -> EngineInfo {
     EngineInfo {
         engine: "MuPDF",
-        features: &["pdf-pages", "markup", "redaction", "ocr", "optimize", "text", "docx", "pptx", "helper"],
+        features: &["pdf-pages", "markup", "redaction", "ocr", "optimize", "text", "docx", "pptx", "helper", "compress", "stamp", "security", "export"],
         milestone: "M2",
     }
 }
@@ -383,7 +389,7 @@ pub(crate) fn write_and_check<R: Runtime>(app: &AppHandle<R>, uri: &str, bytes: 
     Ok(())
 }
 
-fn open_read<R: Runtime>(app: &AppHandle<R>, uri: &str) -> Result<std::fs::File, String> {
+pub(crate) fn open_read<R: Runtime>(app: &AppHandle<R>, uri: &str) -> Result<std::fs::File, String> {
     let mut opts = OpenOptions::new();
     opts.read(true);
     app.fs()
@@ -396,7 +402,7 @@ fn parse_target(uri: &str) -> Result<FilePath, String> {
 }
 
 /// The name the user knows the file by.
-fn display_name<R: Runtime>(_app: &AppHandle<R>, _state: &Shared<R>, uri: &str) -> String {
+pub(crate) fn display_name<R: Runtime>(_app: &AppHandle<R>, _state: &Shared<R>, uri: &str) -> String {
     #[cfg(target_os = "android")]
     if uri.starts_with("content://") {
         #[derive(Serialize)]
