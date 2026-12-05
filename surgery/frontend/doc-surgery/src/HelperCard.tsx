@@ -30,7 +30,23 @@ export function useHelper() {
       setStarting(false);
     }
   }, [refresh]);
-  return { status, starting, message, start, refresh };
+  /** Starts the helper if it is not running (waits up to 40 s). Throws a
+   *  message the user can act on when it cannot. */
+  const ensure = useCallback(async () => {
+    const now = await api.helperStatus().catch(() => null);
+    if (now?.running) return true;
+    if (now && !now.termux_installed) {
+      throw "This needs the page helper, and Termux is not installed. The steps are below.";
+    }
+    const r = await api.helperStart();
+    await refresh();
+    if (r.asked_permission) {
+      throw "Android asked whether Surgery for Files may start the helper in Termux. Tap Allow, then try again.";
+    }
+    if (!r.running) throw "The helper did not start. Open Termux once, then try again.";
+    return true;
+  }, [refresh]);
+  return { status, starting, message, start, refresh, ensure };
 }
 
 export function HelperCard(props: { helper: ReturnType<typeof useHelper>; reason: string }) {

@@ -230,3 +230,8 @@ patches and copies our code in. The submodule itself stays clean.
   handwriting kept, three sizes, shared to any app or saved as separate
   files for the gallery. Photos of PDF pages in Send to Claude now include
   the PDF's own annotations (highlights, pen, notes).
+- **Helper starts by itself (1.4.3)**: "Make the pictures" and "Make the
+  files" start the helper in Termux when it is not running (up to 40 s)
+  instead of failing with "tap Start helper". MuPDF 1.27's own Office
+  reader was tried as a no-helper way to draw slides: it turns slides into
+  flowing text with no layout, so it is not used.

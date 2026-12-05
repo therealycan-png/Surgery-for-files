@@ -138,6 +138,8 @@ function newOffice(name: string, kind: "docx" | "pptx") {
   return d;
 }
 
+let helperStarted = false;
+
 export function installDevMock() {
   newDoc("Research paper draft.pdf", 7);
   newOffice("Letter to adviser.docx", "docx");
@@ -157,9 +159,11 @@ export function installDevMock() {
       case "plugin:doc-surgery|engine_info":
         return { engine: "MuPDF (browser preview)", features: [], milestone: "M1" };
       case "plugin:doc-surgery|helper_status":
-        return { available: true, termux_installed: true, permission: true, running: !location.search.includes("nohelper"), warm: true, wrong_token: false };
+        return { available: true, termux_installed: true, permission: true, running: !location.search.includes("nohelper") && !(location.search.includes("starthelper") && !helperStarted), warm: true, wrong_token: false };
       case "plugin:doc-surgery|helper_start":
-        return { running: true, asked_permission: false };
+        await new Promise((r) => setTimeout(r, 600));
+        helperStarted = !location.search.includes("nohelper");
+        return { running: helperStarted, asked_permission: false };
       case "plugin:doc-surgery|take_incoming":
         return [];
       case "plugin:doc-surgery|persist_access":

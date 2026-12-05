@@ -789,6 +789,7 @@ function OfficePicturesTool(ctx: ToolContext) {
   return (
     <Frame ctx={ctx} title={slides ? "PowerPoint to pictures" : "Word to pictures"} action="Make the pictures" ok
       onRun={async () => {
+        if (!helper.status?.running && !(await ctx.run("Starting the helper (up to 40 s)…", helper.ensure))) return false;
         const made = await ctx.run(`Drawing every ${unit}…`, () =>
           api.prepareForClaude(ctx.doc.id, { text: false, pdf: false, pictures: true, max_mb: 500, picture_edge: edge, png }));
         if (made) setPack(made);
@@ -805,7 +806,7 @@ function OfficePicturesTool(ctx: ToolContext) {
         { value: 3840, label: "Print", hint: "3840 px long side (4K)" },
       ]} />
       {helper.status !== null && !helper.status.running && (
-        <HelperCard helper={helper} reason={`Pictures of ${slides ? "slides" : "Word pages"} are drawn by the helper (LibreOffice on this tablet). Start it, then tap Make the pictures.`} />
+        <HelperCard helper={helper} reason={`Pictures of ${slides ? "slides" : "Word pages"} are drawn by the helper (LibreOffice in Termux). Make the pictures starts it for you; the first time takes up to 40 seconds.`} />
       )}
     </Frame>
   );
@@ -833,6 +834,7 @@ function ClaudeTool(ctx: ToolContext) {
     return (
       <Frame ctx={ctx} title="Send to Claude" action="Make the files" ok={text || pdf || pictures}
         onRun={async () => {
+          if (needsHelper && !(await ctx.run("Starting the helper (up to 40 s)…", helper.ensure))) return false;
           const made = await ctx.run("Making files for Claude…", () => api.prepareForClaude(ctx.doc.id, { text, pdf, pictures, max_mb: maxMb }));
           if (made) setPack(made);
           return false;
@@ -852,7 +854,7 @@ function ClaudeTool(ctx: ToolContext) {
             <span><strong>One PDF</strong> · how the {unit}s look, in parts of at most 90 {unit}s, each under the size below.{office ? " Needs the helper." : ""}</span></label>
         </fieldset>
         <Num label="Largest file" unit="MB" value={maxMb} min={1} max={500} onChange={setMaxMb} />
-        {needsHelper && <HelperCard helper={helper} reason={`Photos and PDFs of ${slides ? "slides" : "Word pages"} are made by the helper (LibreOffice on this tablet). Start it before you tap Make the files. The text works without it.`} />}
+        {needsHelper && <HelperCard helper={helper} reason={`Photos and PDFs of ${slides ? "slides" : "Word pages"} are made by the helper (LibreOffice in Termux). Make the files starts it for you. The text works without it.`} />}
       </Frame>
     );
   }
