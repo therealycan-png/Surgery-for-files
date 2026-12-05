@@ -223,6 +223,10 @@
 .ds-slide-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .ds-slide { padding: 10px; border: 1px solid var(--ds-line); border-radius: 12px; background: var(--ds-bg); display: flex; flex-direction: column; gap: 8px; }
 .ds-slide-head { display: flex; align-items: center; gap: 8px; }
+.ds-slide-on { border-color: var(--ds-accent); box-shadow: 0 0 0 2px var(--ds-accent); }
+.ds-slide-on .ds-pack-check { background: var(--ds-accent); border-color: var(--ds-accent); }
+.ds-slide-selbar { margin: 0 0 10px; border: 1px solid var(--ds-line); border-radius: 10px; }
+.ds-selcount { flex: 1; font-weight: 600; }
 .ds-slide-num { min-width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--ds-accent); color: var(--ds-accent-fg); font-weight: 800; }
 .ds-slide-title { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds-notes { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
@@ -354,6 +358,21 @@
 .ds-howto p { margin: 0; }
 .ds-linklike { align-self: flex-start; background: none; border: 0; padding: 6px 0; color: var(--ds-accent, #0f6e73); text-decoration: underline; font: inherit; cursor: pointer; min-height: 44px; }
 
-.ds-groups { margin: 10px 0; }
-.ds-group-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.ds-batches { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--ds-accent); border-radius: 12px; display: flex; flex-direction: column; gap: 8px; }
+.ds-batches-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.ds-seg { display: inline-flex; border: 1px solid var(--ds-line); border-radius: 999px; overflow: hidden; }
+.ds-seg button { min-height: 44px; padding: 0 14px; border: 0; background: var(--ds-bg); color: var(--ds-fg); font: inherit; cursor: pointer; }
+.ds-seg button.ds-seg-on { background: var(--ds-accent); color: var(--ds-accent-fg); font-weight: 700; }
+.ds-batch-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ds-batch-list li { display: flex; align-items: center; gap: 8px; }
+.ds-batch-name { flex: 1; font-weight: 700; display: flex; flex-direction: column; }
+.ds-batch-name small { font-weight: 400; opacity: 0.75; }
+.ds-batch-sent .ds-batch-name { color: var(--ds-muted); }
+.ds-pack-bar { margin: 0 0 6px; padding: 0; background: none; border: 0; }
+.ds-pack-bar > span { flex: 1; }
+.ds-pack-check { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--ds-line); background: var(--ds-surface); color: var(--ds-accent-fg); font-size: 20px; font-weight: 700; cursor: pointer; }
+.ds-pack-on { border-color: var(--ds-accent) !important; }
+.ds-pack-on .ds-pack-check { background: var(--ds-accent); border-color: var(--ds-accent); }
+.ds-pack-split { margin-top: 10px; }
+.ds-inline { display: inline; min-height: 0; padding: 0; }
 .ds-step-action { margin-top: 6px; }

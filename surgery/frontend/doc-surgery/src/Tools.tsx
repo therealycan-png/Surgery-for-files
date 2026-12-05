@@ -774,6 +774,7 @@ export function CompressPicturesDialog(props: Pick<ToolContext, "run" | "toast" 
 // ---- Send to Claude ----
 
 const FOLDER_KEY = "ds-claude-folder";
+const BATCH_KEY = "ds-claude-batch";
 
 // ---- Word / PowerPoint to pictures ----
 
@@ -869,62 +870,140 @@ function PackReady(props: { ctx: ToolContext; pack: api.ClaudePack; stem: string
   const [savedTo, setSavedTo] = useState<string | null>(() => {
     try { return localStorage.getItem(FOLDER_KEY); } catch { return null; }
   });
-  const texts = pack.files.filter((f) => f.kind === "text");
-  const groups: { from: number; to: number; names: string[] }[] = [];
-  for (let i = 0; i < pack.files.length; i += GROUP) {
-    const part = pack.files.slice(i, i + GROUP);
-    groups.push({ from: i + 1, to: i + part.length, names: part.map((f) => f.name) });
+  const [size, setSize] = useState<number>(() => {
+    try { return Number(localStorage.getItem(BATCH_KEY)) || GROUP; } catch { return GROUP; }
+  });
+  // Files the user took out of the set, and ticks on the list.
+  const [out, setOut] = useState<Set<string>>(() => new Set());
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  // Batches already shared or saved (by their first file), so the next one is clear.
+  const [done, setDone] = useState<Set<string>>(() => new Set());
+
+  const kept = pack.files.filter((f) => !out.has(f.name));
+  const texts = kept.filter((f) => f.kind === "text");
+  const batches: { n: number; from: number; to: number; names: string[] }[] = [];
+  for (let i = 0; i < kept.length; i += size) {
+    const part = kept.slice(i, i + size);
+    batches.push({ n: batches.length + 1, from: i + 1, to: i + part.length, names: part.map((f) => f.name) });
   }
-  const save = async (choose: boolean) => {
-    const done = await ctx.run("Saving…", () => api.saveForClaude(pack.token, forClaude ? `${stem} for Claude` : `${stem} pictures`, choose));
-    if (!done) return;
-    const where = done.parent ? `${done.parent} › ${done.folder}` : done.folder;
-    try { localStorage.setItem(FOLDER_KEY, done.parent || done.folder); } catch { /* fine */ }
-    setSavedTo(done.parent || done.folder);
-    ctx.toast(`Saved ${done.count} file${done.count === 1 ? "" : "s"} in ${where}.${forClaude ? " In any chat, tap + and pick them from there." : ""}`);
+  const many = batches.length > 1;
+  const next = batches.find((b) => !done.has(b.names[0]));
+  const baseFolder = forClaude ? `${stem} for Claude` : `${stem} pictures`;
+
+  const setBatchSize = (n: number) => {
+    setSize(n);
+    setDone(new Set());
+    try { localStorage.setItem(BATCH_KEY, String(n)); } catch { /* fine */ }
   };
+  const share = async (names?: string[]) => {
+    const r = await ctx.run("Opening…", () => api.shareForClaude(pack.token, names ?? kept.map((f) => f.name)).then(() => true));
+    return r === true;
+  };
+  const save = async (choose: boolean, names?: string[], folder = baseFolder) => {
+    const saved = await ctx.run("Saving…", () => api.saveForClaude(pack.token, folder, choose, names ?? kept.map((f) => f.name)));
+    if (!saved) return false;
+    const where = saved.parent ? `${saved.parent} › ${saved.folder}` : saved.folder;
+    try { localStorage.setItem(FOLDER_KEY, saved.parent || saved.folder); } catch { /* fine */ }
+    setSavedTo(saved.parent || saved.folder);
+    ctx.toast(`Saved ${saved.count} file${saved.count === 1 ? "" : "s"} in ${where}.${forClaude ? " In the chat, tap + and pick them from there." : ""}`);
+    return true;
+  };
+  const batchDone = (b: { names: string[] }) => setDone((d) => new Set(d).add(b.names[0]));
+  const shareBatch = async (b: (typeof batches)[number]) => { if (await share(b.names)) batchDone(b); };
+  const saveBatch = async (b: (typeof batches)[number]) => {
+    if (await save(false, b.names, `${baseFolder} (${b.n} of ${batches.length})`)) batchDone(b);
+  };
+  const toggle = (name: string) => setPicked((p) => {
+    const n = new Set(p);
+    if (n.has(name)) n.delete(name); else n.add(name);
+    return n;
+  });
+  const leaveOut = () => {
+    if (picked.size >= kept.length) return ctx.toast("Keep at least one file.", "error");
+    setOut((o) => new Set([...o, ...picked]));
+    setPicked(new Set());
+    setDone(new Set());
+  };
+
   return (
     <Dialog title={forClaude ? "Ready for Claude" : "Pictures ready"} onClose={ctx.onClose}
       actions={<>
         <Button label="Close" onClick={ctx.onClose} />
-        <Button label={groups.length > 1 ? "Share all…" : "Share…"} icon="send" onClick={() => ctx.run("Opening…", () => api.shareForClaude(pack.token))} />
-        <Button label={savedTo ? `Save to ${savedTo}` : "Save to a folder"} tone="primary" icon="save" onClick={() => save(false)} />
+        {many && next
+          ? <Button label={`Share batch ${next.n} of ${batches.length}`} tone="primary" icon="send" onClick={() => shareBatch(next)} />
+          : <Button label="Share…" icon="send" onClick={() => share()} />}
+        <Button label={savedTo ? `Save to ${savedTo}` : "Save to a folder"} tone={many && next ? "default" : "primary"} icon="save" onClick={() => save(false)} />
       </>}>
       <div className="ds-tool-body">
-        <p className="ds-small">{pack.files.length} file{pack.files.length === 1 ? "" : "s"}, {api.humanSize(pack.total)} in all.{forClaude ? " Send them in this order." : ""}</p>
-        <ul className="ds-pack">
-          {pack.files.map((f) => (
-            <li key={f.name}>
-              <Icon name={f.kind === "text" ? "text" : f.kind === "pdf" ? "pages" : "image"} />
-              <span className="ds-pack-name">{f.name}<small>{f.what} · {api.humanSize(f.bytes)}</small></span>
-              {f.kind === "text" && (
-                <Button label="Copy" onClick={async () => {
-                  const n = await ctx.run("Copying…", () => api.copyForClaude(pack.token, f.name));
-                  if (n !== undefined) ctx.toast(`Copied ${n.toLocaleString()} characters. Paste them into any chat.`);
-                }} />
-              )}
-            </li>
-          ))}
-        </ul>
-        {pack.notes.filter((n) => !(groups.length > 1 && n.startsWith("That is "))).map((n) => <p key={n} className="ds-note">{n}</p>)}
-        {groups.length > 1 && (
-          <div className="ds-groups">
-            <p className="ds-small">Chats and most apps take about {GROUP} files at a time. Share them in order, one group per message:</p>
-            <div className="ds-group-buttons">
-              {groups.map((g) => (
-                <Button key={g.from} label={`Share ${g.from}–${g.to}`} icon="send"
-                  onClick={() => ctx.run("Opening…", () => api.shareForClaude(pack.token, g.names))} />
-              ))}
+        <p className="ds-small">
+          {kept.length} file{kept.length === 1 ? "" : "s"}, {humanSize(kept.reduce((t, f) => t + f.bytes, 0))} in all.
+          {out.size > 0 && <> {out.size} left out. <button className="ds-linklike ds-inline" onClick={() => { setOut(new Set()); setDone(new Set()); }}>Put them back</button></>}
+        </p>
+
+        {(many || kept.length > 10) && (
+          <div className="ds-batches" role="group" aria-label="Batches">
+            <div className="ds-batches-head">
+              <strong>{many ? `Send in ${batches.length} batches` : "Batch size"}</strong>
+              <span className="ds-seg" role="radiogroup" aria-label="Files per batch">
+                {[10, 20].map((n) => (
+                  <button key={n} type="button" role="radio" aria-checked={size === n} className={size === n ? "ds-seg-on" : ""}
+                    onClick={() => setBatchSize(n)}>{n} per batch</button>
+                ))}
+              </span>
             </div>
+            {many && <p className="ds-small">{forClaude
+              ? `Claude takes up to 20 files per message. Send batch 1, wait for the reply, then send the next in the same chat.`
+              : `Most apps take about 20 files at a time.`}</p>}
+            {many && (
+              <ol className="ds-batch-list">
+                {batches.map((b) => {
+                  const sent = done.has(b.names[0]);
+                  return (
+                    <li key={b.names[0]} className={sent ? "ds-batch-sent" : ""}>
+                      <span className="ds-batch-name">{sent ? "✓ " : ""}Batch {b.n}<small>{b.from === b.to ? `file ${b.from}` : `files ${b.from}–${b.to}`}</small></span>
+                      <Button label="Share" icon="send" tone={b === next ? "primary" : "default"} onClick={() => shareBatch(b)} />
+                      <Button label="Save" icon="save" onClick={() => saveBatch(b)} />
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
           </div>
         )}
+
+        <div className="ds-selbar ds-pack-bar" role="toolbar" aria-label="Selected files">
+          <span>{picked.size ? `${picked.size} selected` : "Tick files to leave them out"}</span>
+          {picked.size > 0 && <Button label="Clear" onClick={() => setPicked(new Set())} />}
+          <Button icon="trash" label="Leave out" tone="danger" disabled={!picked.size} onClick={leaveOut} />
+        </div>
+        <ul className="ds-pack">
+          {kept.map((f, i) => {
+            const on = picked.has(f.name);
+            const startsBatch = many && i % size === 0;
+            return (
+              <li key={f.name} className={`${on ? "ds-pack-on" : ""}${startsBatch && i > 0 ? " ds-pack-split" : ""}`}>
+                <button type="button" className="ds-pack-check" role="checkbox" aria-checked={on}
+                  aria-label={`Select ${f.name}`} onClick={() => toggle(f.name)}>{on ? "✓" : ""}</button>
+                <Icon name={f.kind === "text" ? "text" : f.kind === "pdf" ? "pages" : "image"} />
+                <span className="ds-pack-name">{f.name}<small>{many ? `Batch ${Math.floor(i / size) + 1} · ` : ""}{f.what} · {humanSize(f.bytes)}</small></span>
+                {f.kind === "text" && (
+                  <Button label="Copy" onClick={async () => {
+                    const n = await ctx.run("Copying…", () => api.copyForClaude(pack.token, f.name));
+                    if (n !== undefined) ctx.toast(`Copied ${n.toLocaleString()} characters. Paste them into any chat.`);
+                  }} />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {pack.notes.filter((n) => !(many && n.startsWith("That is "))).map((n) => <p key={n} className="ds-note">{n}</p>)}
         <div className="ds-howto">
           {forClaude ? <>
-            <p><strong>A chat you already have:</strong> save to a folder, then in that chat tap <strong>+</strong> › Files and pick them.{texts.length ? " Or tap Copy and paste the text." : ""}</p>
-            <p><strong>A new chat, or any other app:</strong> Share… and pick Claude or the app.</p>
+            <p><strong>A chat you already have:</strong> {many ? "tap Save on each batch (each gets its own folder), then in that chat tap + › Files and pick one folder's files per message." : "save to a folder, then in that chat tap + › Files and pick them."}{texts.length ? " Or tap Copy and paste the text." : ""}</p>
+            <p><strong>A new chat, or any other app:</strong> Share and pick Claude or the app.{many ? " If sharing opens a new chat each time, use Save instead so every batch goes into the same chat." : ""}</p>
           </> : <>
             <p><strong>Gallery:</strong> save to a folder inside Pictures and they show in your gallery.</p>
-            <p><strong>Any app or chat:</strong> Share… and pick it.</p>
+            <p><strong>Any app or chat:</strong> Share and pick it.</p>
           </>}
           {savedTo && <button className="ds-linklike" onClick={() => save(true)}>Save to a different folder</button>}
         </div>

@@ -156,12 +156,25 @@ pub struct Saved {
 }
 
 /// Saves the files into a new folder inside the folder the user picked
-/// (asked once, then remembered; `choose` asks again).
+/// (asked once, then remembered; `choose` asks again; `only`: just these
+/// names, e.g. one batch).
 #[tauri::command]
-pub async fn save_for_claude<R: Runtime>(app: AppHandle<R>, token: String, folder: String, choose: bool) -> Result<Saved, String> {
+pub async fn save_for_claude<R: Runtime>(
+    app: AppHandle<R>,
+    token: String,
+    folder: String,
+    choose: bool,
+    only: Option<Vec<String>>,
+) -> Result<Saved, String> {
     blocking(move || {
         let dir = pack_dir(&app, &token)?;
-        let files = files_of(&dir)?;
+        let files: Vec<_> = files_of(&dir)?
+            .into_iter()
+            .filter(|(_, n, _)| only.as_ref().is_none_or(|o| o.contains(n)))
+            .collect();
+        if files.is_empty() {
+            return Err("pick at least one file".into());
+        }
         let folder: String = folder
             .chars()
             .map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c })

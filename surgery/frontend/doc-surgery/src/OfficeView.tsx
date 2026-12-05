@@ -297,7 +297,21 @@ function PictureRow(props: { doc: DocInfo; item: Item; busy: boolean; onEdit: (e
 
 function SlideList(props: { slides: Slide[]; busy: boolean; onEdit: (e: OfficeEdit, done?: string) => Promise<unknown> }) {
   const [order, setOrder] = useState<number[]>(() => props.slides.map((s) => s.index));
-  useEffect(() => setOrder(props.slides.map((s) => s.index)), [props.slides]);
+  const [picked, setPicked] = useState<Set<number>>(() => new Set());
+  useEffect(() => {
+    setOrder(props.slides.map((s) => s.index));
+    setPicked(new Set());
+  }, [props.slides]);
+  const toggle = (idx: number) => setPicked((p) => {
+    const n = new Set(p);
+    if (n.has(idx)) n.delete(idx); else n.add(idx);
+    return n;
+  });
+  const n = picked.size;
+  const removePicked = (keep: boolean) => {
+    setOrder((o) => o.filter((idx) => picked.has(idx) === keep));
+    setPicked(new Set());
+  };
   const changed = order.length !== props.slides.length || order.some((v, i) => v !== i);
   const move = (pos: number, d: -1 | 1) => setOrder((o) => {
     const n = [...o];
@@ -308,18 +322,28 @@ function SlideList(props: { slides: Slide[]; busy: boolean; onEdit: (e: OfficeEd
     <div className="ds-slides">
       {changed && (
         <div className="ds-slides-apply" role="status">
-          <span>{props.slides.length - order.length > 0 ? `${props.slides.length - order.length} slide(s) will be removed.` : "New order."}</span>
+          <span>{props.slides.length - order.length > 0
+            ? `${props.slides.length - order.length} slide${props.slides.length - order.length > 1 ? "s" : ""} will be removed. Tap Apply.`
+            : "New order. Tap Apply."}</span>
           <Button label="Reset" onClick={() => setOrder(props.slides.map((s) => s.index))} />
           <Button label="Apply" tone="primary" disabled={props.busy || order.length === 0} onClick={() => props.onEdit({ op: "slides", order })} />
         </div>
       )}
+      <div className="ds-selbar ds-slide-selbar" role="toolbar" aria-label="Selected slides">
+        <span className="ds-selcount">{n === 0 ? "Tap the circles to select slides" : `${n} slide${n > 1 ? "s" : ""} selected`}</span>
+        <Button label={n === order.length ? "Clear" : "Select all"} onClick={() => setPicked(n === order.length ? new Set() : new Set(order))} />
+        <Button icon="check" label="Keep only these" disabled={!n || n === order.length} onClick={() => removePicked(true)} />
+        <Button icon="trash" label="Delete" tone="danger" disabled={!n || n === order.length} onClick={() => removePicked(false)} />
+      </div>
       <ol className="ds-slide-list">
         {order.map((idx, pos) => {
           const s = props.slides[idx];
           if (!s) return null;
           return (
-            <li key={idx} className="ds-slide">
+            <li key={idx} className={`ds-slide${picked.has(idx) ? " ds-slide-on" : ""}`}>
               <div className="ds-slide-head">
+                <button type="button" className="ds-pack-check" role="checkbox" aria-checked={picked.has(idx)}
+                  aria-label={`Select slide ${pos + 1}`} onClick={() => toggle(idx)}>{picked.has(idx) ? "✓" : ""}</button>
                 <span className="ds-slide-num">{pos + 1}</span>
                 <span className="ds-slide-title">{s.title || "(no title)"}</span>
                 <Button icon="up" label={`Move slide ${pos + 1} up`} showLabel={false} disabled={pos === 0} onClick={() => move(pos, -1)} />

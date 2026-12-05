@@ -115,9 +115,14 @@ Send to Claude
 ├── Check    every PDF part opens and its pages match the source pages in
 │            order; every file is under the size; the original is untouched
 └── Output   a list "send them in this order", then
-    ├── Share…            the Android share sheet: Claude or any app; over
-    │                     20 files, "Share 1–20", "Share 21–40"… one group
-    │                     per message
+    ├── Batches           (1.4.7) at the top when there are more files than
+    │                     one message takes: 10 or 20 per batch
+    │                     (remembered); each batch has Share and Save (its
+    │                     own folder, "… (2 of 3)") and gets a tick when
+    │                     done; the main button is "Share batch N of M"
+    ├── Leave out         tick files in the list and leave them out of the
+    │                     set (Put them back undoes it); batches regroup
+    ├── Share…            the Android share sheet: Claude or any app
     ├── Save to a folder  a new folder inside a folder you pick once
     │                     (remembered); in any chat, new or old, tap + and
     │                     pick the files

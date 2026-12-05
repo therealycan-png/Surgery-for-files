@@ -295,5 +295,6 @@ export interface SavedFolder { folder: string; parent: string; count: number }
 
 export const prepareForClaude = (id: string, options: ClaudeOptions) => invoke<ClaudePack>(cmd("prepare_for_claude"), { id, options });
 export const shareForClaude = (token: string, only?: string[]) => invoke<void>(cmd("share_for_claude"), { token, only: only ?? null });
-export const saveForClaude = (token: string, folder: string, choose: boolean) => invoke<SavedFolder>(cmd("save_for_claude"), { token, folder, choose });
+export const saveForClaude = (token: string, folder: string, choose: boolean, only?: string[]) =>
+  invoke<SavedFolder>(cmd("save_for_claude"), { token, folder, choose, only: only ?? null });
 export const copyForClaude = (token: string, name: string) => invoke<number>(cmd("copy_for_claude"), { token, name });

@@ -249,3 +249,10 @@ patches and copies our code in. The submodule itself stays clean.
   as its argument, so existing installs work without reinstalling. The
   installer also points the script's first line at Termux's Python, and the
   helper looks for LibreOffice in Termux's own folders as well as on PATH.
+- **Batches and leaving files out (1.4.7)**: "Ready for Claude" now opens
+  with the batches at the top (10 or 20 files each, remembered), each with
+  Share and Save (a batch saves to its own folder, "… (2 of 3)"), a tick on
+  the ones done and a primary "Share batch N of M" for the next. Files can
+  be ticked and left out of the set (and put back); batches regroup.
+  PowerPoint slides can be ticked and deleted (or kept) together, then
+  applied, like PDF pages in the page grid.
