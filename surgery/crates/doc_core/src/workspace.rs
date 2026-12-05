@@ -59,6 +59,10 @@ pub enum Edit {
     Compress {
         #[serde(default)]
         level: crate::compress::Level,
+        /// Aim for this size in MB instead: stronger levels are tried in
+        /// turn until the file is at or under it.
+        #[serde(default)]
+        target_mb: Option<f64>,
     },
     Ocr,
     /// See-through text across the pages.
@@ -137,6 +141,8 @@ pub struct DocInfo {
     pub can_redo: bool,
     /// Made from a JPG or PNG picture when it was opened.
     pub picture: bool,
+    /// Size of the current version, in bytes.
+    pub bytes: u64,
 }
 
 /// The result of an edit: the document, plus a sentence for the user when
@@ -518,6 +524,7 @@ impl Workspace {
             can_undo: d.current > 0,
             can_redo: d.current + 1 < d.versions.len(),
             picture: d.picture,
+            bytes: std::fs::metadata(&path).map_or(0, |m| m.len()),
         })
     }
 
@@ -601,27 +608,7 @@ pub fn run(job: &Job, edit: &Edit) -> Result<(Option<VerifiedOutput>, Option<Str
                 ),
             ),
         },
-        Edit::Compress { level } => {
-            let office = input
-                .extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("docx") || e.eq_ignore_ascii_case("pptx"));
-            let done = if office {
-                crate::compress::office(input, *level, staging)?
-            } else {
-                crate::compress::pdf(input, *level, staging)?
-            };
-            match done {
-                Some((out, saving)) => (Some(out), Some(saving.message())),
-                None => (
-                    None,
-                    Some(match level {
-                        crate::compress::Level::Light => "This file is already as small as it can be made without changing anything. Try Recommended to shrink its pictures.".into(),
-                        _ => "This file is already as small as this level can make it.".into(),
-                    }),
-                ),
-            }
-        }
+        Edit::Compress { level, target_mb } => compress_edit(input, *level, *target_mb, staging)?,
         Edit::Watermark(mark) => (Some(pdf::stamp::watermark(input, mark, staging)?), None),
         Edit::PageNumbers(opts) => (Some(pdf::stamp::page_numbers(input, opts, staging)?), None),
         Edit::Crop { margins, pages } => {
@@ -688,4 +675,56 @@ fn clean_name(name: &str) -> String {
     } else {
         trimmed.chars().take(120).collect()
     }
+}
+
+/// Runs Compress and words the result: the sizes, what is left inside a
+/// big file, and why a file could not get smaller.
+fn compress_edit(
+    input: &Path,
+    level: crate::compress::Level,
+    target_mb: Option<f64>,
+    staging: &Path,
+) -> Result<(Option<VerifiedOutput>, Option<String>)> {
+    use crate::compress::{self, contents, human, Level};
+    let left = |p: &Path| contents(p).ok().and_then(|c| c.note()).map(|n| format!(" {n}")).unwrap_or_default();
+    let Some(mb) = target_mb else {
+        return Ok(match compress::file(input, level, staging)? {
+            Some((out, saving)) => {
+                let note = left(out.path());
+                (Some(out), Some(format!("{}{note}", saving.message())))
+            }
+            None => {
+                let why = match level {
+                    Level::Light => "This file is already as small as it can be made without changing anything. Try Recommended to shrink its pictures.".to_owned(),
+                    _ => format!("This file is already as small as {} can make it.", level.label()),
+                };
+                (None, Some(format!("{why}{}", left(input))))
+            }
+        });
+    };
+    if !(mb.is_finite() && mb > 0.0) {
+        return Err(Error::Invalid("type a size above 0 MB".into()));
+    }
+    let target = (mb * f64::from(1u32 << 20)) as u64;
+    let aimed = compress::to_size(input, target, staging)?;
+    Ok(match aimed.out {
+        Some((out, saving)) => {
+            let head = if aimed.reached {
+                format!("{}, {} level).", saving.message().trim_end_matches(").").trim_end_matches(')'), aimed.level.label())
+            } else {
+                format!(
+                    "{} This is the smallest it can go here, still over {}.",
+                    saving.message(),
+                    human(target)
+                )
+            };
+            let note = if aimed.reached { String::new() } else { left(out.path()) };
+            (Some(out), Some(format!("{head}{note}")))
+        }
+        None if aimed.reached => (None, Some(format!("This file is already under {}.", human(target)))),
+        None => (
+            None,
+            Some(format!("This file can't be made smaller here.{}", left(input))),
+        ),
+    })
 }

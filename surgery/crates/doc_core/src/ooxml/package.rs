@@ -306,7 +306,7 @@ pub fn rels_path(part: &str) -> String {
     }
 }
 
-fn source_of_rels(rels: &str) -> String {
+pub fn source_of_rels(rels: &str) -> String {
     let (dir, file) = rels.rsplit_once("_rels/").unwrap_or(("", rels));
     let file = file.strip_suffix(".rels").unwrap_or(file);
     format!("{dir}{file}")

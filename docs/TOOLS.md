@@ -7,7 +7,7 @@ when every one of its leaves can be done well. If a leaf cannot (for
 example, a check that would prove the result is good), the tool is marked
 **not built** with the reason, instead of shipping a poor result.
 
-Status: ✅ built · 🆕 built in this round (1.3.0) · ⛔ not built (reason given)
+Status: ✅ built · 🆕 built in the tools round (1.3.0, compression reworked in 1.3.1) · ⛔ not built (reason given)
 
 ```mermaid
 mindmap
@@ -76,33 +76,61 @@ Tool
 
 ### Optimize › Compress
 
+Reworked in 1.3.1: 1.3.0 skipped most picture kinds, so some big files got
+only 1% smaller. Now every picture a viewer can draw can be made smaller.
+
 ```
 Compress
-├── PDF
-│   ├── Input    an open PDF (or many, through Batch)
-│   ├── Options  Light (lossless) · Recommended · Strong
-│   ├── Engine   compress::pdf
-│   │   ├── Light        clean and recompress streams, drop unused objects
-│   │   ├── Recommended  pictures over 1800 px scaled down, JPEG quality 72
-│   │   └── Strong       pictures over 1100 px scaled down, JPEG quality 50
-│   │       └── per picture
-│   │           ├── JPEG data     decoded by MuPDF
-│   │           ├── 8-bit RGB / grey, Flate   decoded from samples
-│   │           ├── anything else (masks, CMYK Flate, 16-bit, indexed…) → left alone
-│   │           └── kept only when the new data is clearly smaller
+├── Options
+│   ├── Aim for a size   "at most 30 MB": compress::to_size tries
+│   │                    Recommended → Strong → Smallest, keeps the first
+│   │                    that fits, else the smallest it made; when the parts
+│   │                    that are not pictures are already over the size it
+│   │                    goes straight to Smallest
+│   └── Pick a level     Light (lossless) · Recommended 1800 px q72 ·
+│                        Strong 1100 px q50 · Smallest 900 px q40
+├── Photo or not (compress::is_photo, same answer at every level)
+│   ├── test     JPEG q80 of the picture (≤ 1000 px), compared pixel by pixel
+│   ├── photo    < 0.06% of pixels off by more than 40 and mean change < 4
+│   │            (measured: photos and smooth art ≤ 0.02%; screenshots,
+│   │            charts, diagrams with text 0.1%–6%)
+│   └── use      a lossless picture becomes JPEG only when it is a photo and
+│                the JPEG is at least 30% smaller; otherwise it stays
+│                lossless and is only scaled down
+├── PDF (compress::pdf)
+│   ├── per picture (16 KB and up)
+│   │   ├── read      drawn by MuPDF on a page of a scratch file, exactly as a
+│   │   │             viewer shows it: JPEG, JPEG 2000, Flate, CMYK, Decode
+│   │   │             arrays, palettes, 16-bit, ICC colours, filter chains
+│   │   ├── left alone  stencil masks, colour-key masks, see-through layers,
+│   │   │               JPEG 2000 with its own alpha, black-and-white scans,
+│   │   │               JPEGs with a turn tag
+│   │   ├── JPEG / JPEG 2000 in   → JPEG out when ≥ 10% smaller
+│   │   └── lossless in           → JPEG (photo) or Flate (scaled down)
 │   ├── Check    same pages, same text on every page, each page looks the same
-│   │            (small drawings compared), and the file is smaller
-│   └── Output   new version of the tab (Undo restores), with "12.4 MB → 3.1 MB"
-├── Word / PowerPoint
-│   ├── Engine   compress::office: pictures in word/media or ppt/media,
-│   │            same names and formats (JPEG stays JPEG, PNG stays PNG)
-│   ├── Check    every other part byte for byte the same, every picture still
-│   │            opens with the same shape
-│   └── Output   new version of the tab
+│   │            (small drawings compared), and the file is ≥ 1% smaller
+│   └── Output   new version of the tab (Undo restores), with the sizes and,
+│                for big files, what is still inside
+├── Word / PowerPoint (compress::office)
+│   ├── JPEG          scaled and stored again, same name
+│   ├── PNG/TIFF/BMP  photo and opaque → JPEG under a new name (.jpeg);
+│   │                 otherwise PNG, scaled down (TIFF/BMP become PNG)
+│   ├── renames       every .rels link to the picture follows it; the content
+│   │                 types gain jpeg/png; parts with their own content type
+│   │                 entry keep their type
+│   ├── Check    same parts (renamed pictures under their new names); links
+│   │            changed only to follow renamed pictures; content types only
+│   │            gained picture types; every changed picture opens with the
+│   │            same shape; everything else byte for byte the same
+│   └── ⛔ video and sound: cannot be re-encoded offline here; the result
+│       says how much of the file they are
+├── What is inside (compress::contents)
+│   └── pictures · video and sound · fonts · attached files · the rest,
+│       shown after compressing a file over 2 MB, and when it cannot shrink
 └── Pictures (JPG / PNG)
     ├── Input    one or many pictures
-    ├── Engine   compress::pictures (same picture code as above); a phone
-    │            photo's turn is drawn into the pixels so it stays upright
+    ├── Engine   compress::pictures; a phone photo's turn is drawn into the
+    │            pixels so it stays upright
     ├── Check    opens, same shape, looks the same, smaller
     └── Output   one picture, or one ZIP for many
 ```

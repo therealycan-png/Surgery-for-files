@@ -338,3 +338,6 @@
 @media (max-width: 700px) {
   .ds-crop, .ds-sign { grid-template-columns: 1fr; }
 }
+
+.ds-compress-now { margin: 0; font-size: 1.05rem; }
+.ds-compress-now strong { font-size: 1.3rem; }

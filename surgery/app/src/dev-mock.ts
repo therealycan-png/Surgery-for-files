@@ -42,6 +42,7 @@ function info(d: Doc) {
     can_undo: d.current > 0,
     can_redo: d.current + 1 < d.versions.length,
     picture: false,
+    bytes: Math.round(121.3 * (1 << 20) * (d.current > 0 ? 0.27 : 1)),
   };
 }
 
@@ -275,7 +276,7 @@ export function installDevMock() {
             break;
           }
           case "append": e.others.forEach((o: string) => pages.push(...find(o).versions[find(o).current])); push(d, pages); break;
-          case "compress": message = { light: "12.4 MB → 11.8 MB (5% smaller).", recommended: "12.4 MB → 2.1 MB (83% smaller).", strong: "12.4 MB → 860 KB (93% smaller)." }[e.level as string] ?? null; push(d, pages); break;
+          case "compress": message = e.target_mb ? `121.3 MB → 32.6 MB (73% smaller, Strong level).` : { light: "12.4 MB → 11.8 MB (5% smaller).", recommended: "12.4 MB → 2.1 MB (83% smaller).", strong: "12.4 MB → 860 KB (93% smaller).", smallest: "12.4 MB → 610 KB (95% smaller)." }[e.level as string] ?? null; push(d, pages); break;
           case "watermark": (e.pages.length ? e.pages : pages.map((_, i) => i)).forEach((i: number) => (pages[i] = { ...pages[i], stamp: e.text })); push(d, pages); break;
           case "page_numbers": {
             const first = e.skip_first ? 1 : 0;

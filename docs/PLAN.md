@@ -199,3 +199,13 @@ patches and copies our code in. The submodule itself stays clean.
   turned photos inside Word, PowerPoint or PDFs, are left as they are.
   Not built: PDF to PowerPoint, PDF to Excel and PDF/A (reasons in
   docs/TOOLS.md).
+- **Compression that reaches the size (1.3.1)**: 1.3.0 made a 100+ MB file
+  only 1% smaller because it skipped most kinds of pictures. Now every PDF
+  picture is read the way a viewer draws it (JPEG 2000, CMYK print photos,
+  palettes, 16-bit), photo PNGs/TIFFs/BMPs inside Word and PowerPoint become
+  JPEGs (links and content types follow the rename), and a measured
+  photo-or-not test keeps screenshots and diagrams lossless so text never
+  smudges. New: a Smallest level, "aim for a size" (tries Recommended,
+  Strong, Smallest in turn), and a note of what is still inside (pictures,
+  video and sound, fonts, attached files) so a file that cannot shrink says
+  why. Test: a 121 MB, 30-page photo PDF reached 3.7 MB in 7 s on a laptop.

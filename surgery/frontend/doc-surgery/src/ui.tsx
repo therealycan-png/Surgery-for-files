@@ -132,7 +132,9 @@ export function useToasts() {
   const push = useCallback((text: string, tone: Toast["tone"] = "info") => {
     const id = Date.now() + Math.random();
     setToasts((t) => [...t.slice(-2), { id, text, tone }]);
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === "error" ? 9000 : 5000);
+    // Long messages (a size and what is still inside) stay up long enough to read.
+    const ms = Math.min(14000, Math.max(tone === "error" ? 9000 : 5000, text.length * 70));
+    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), ms);
   }, []);
   const view = (
     <div className="ds-toasts" aria-live="polite">

@@ -27,6 +27,15 @@ export interface DocInfo {
   can_redo: boolean;
   /** Made from a JPG or PNG picture when it was opened. */
   picture: boolean;
+  /** Size of the current version, in bytes. */
+  bytes: number;
+}
+
+/** "121.3 MB", "860 KB". */
+export function humanSize(bytes: number): string {
+  if (bytes >= 1 << 20) return `${(bytes / (1 << 20)).toFixed(1)} MB`;
+  if (bytes >= 1 << 10) return `${Math.round(bytes / (1 << 10))} KB`;
+  return `${bytes} bytes`;
 }
 
 export type Rgb = [number, number, number];
@@ -90,7 +99,7 @@ export type Edit =
   | { op: "markup"; ops: Markup[] }
   | { op: "append"; others: string[] }
   | { op: "optimize" }
-  | { op: "compress"; level: Level }
+  | { op: "compress"; level: Level; target_mb?: number }
   | { op: "watermark"; text: string; size: number; color: Rgb; opacity: number; diagonal: boolean; bold: boolean; pages: number[] }
   | { op: "page_numbers"; style: NumberStyle; position: Position; start: number; skip_first: boolean; size: number }
   | { op: "crop"; margins: { top: number; right: number; bottom: number; left: number }; pages: number[] }
@@ -99,7 +108,7 @@ export type Edit =
   | { op: "ocr" }
   | { op: "office"; edit: OfficeEdit };
 
-export type Level = "light" | "recommended" | "strong";
+export type Level = "light" | "recommended" | "strong" | "smallest";
 export type NumberStyle = "plain" | "page" | "of-total" | "page-of-total";
 export type Position = "top-left" | "top-center" | "top-right" | "bottom-left" | "bottom-center" | "bottom-right";
 

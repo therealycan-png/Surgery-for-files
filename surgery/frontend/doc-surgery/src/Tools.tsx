@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as api from "./commands";
 import type { DocInfo, Edit, Level, NumberStyle, Position, Ready, Rgb } from "./commands";
+import { humanSize } from "./commands";
 import { usePreview } from "./previews";
 import { Button, Dialog, Icon } from "./ui";
 
@@ -247,16 +248,38 @@ function Frame(props: { ctx: ToolContext; title: string; action: string; ok: boo
 }
 
 function CompressTool(ctx: ToolContext) {
+  const bytes = ctx.doc.bytes ?? 0;
+  const mb = bytes / (1 << 20);
+  const [mode, setMode] = useState<"size" | "level">(mb >= 10 ? "size" : "level");
   const [level, setLevel] = useState<Level>("recommended");
+  const [target, setTarget] = useState(() => (mb >= 10 ? Math.max(1, Math.round(mb * 0.3)) : Math.max(0.5, Math.round(mb * 5) / 10)));
   const what = ctx.doc.kind === "pdf" ? "pages and text" : "text and layout";
+  const tooBig = mode === "size" && bytes > 0 && target >= mb;
   return (
-    <Frame ctx={ctx} title={`Compress ${ctx.doc.name}`} action="Compress" ok onRun={() => ctx.edit({ op: "compress", level })}>
-      <Choice label="How much" value={level} onChange={setLevel} options={[
-        { value: "light", label: "Light", hint: "No quality loss at all. Saves less." },
-        { value: "recommended", label: "Recommended", hint: "Photos stay sharp on screen and in print. Usually much smaller." },
-        { value: "strong", label: "Strong", hint: "Smallest file. Photos are good for reading on screen." },
+    <Frame ctx={ctx} title={`Compress ${ctx.doc.name}`} action="Compress" ok={!tooBig && (mode === "level" || target > 0)}
+      onRun={() => ctx.edit(mode === "size" ? { op: "compress", level: "recommended", target_mb: target } : { op: "compress", level })}>
+      {bytes > 0 && <p className="ds-compress-now">Now <strong>{humanSize(bytes)}</strong></p>}
+      <Choice label="How" value={mode} onChange={setMode} options={[
+        { value: "size", label: "Aim for a size", hint: "Say how big it may be. The lightest level that fits is used." },
+        { value: "level", label: "Pick a level", hint: "Choose how much the pictures may change." },
       ]} />
-      <p className="ds-small">The {what} stay exactly the same. You see the new size when it is done, and Undo brings the old one back.</p>
+      {mode === "size" ? (
+        <>
+          <Num label="At most" unit="MB" value={target} min={0.1} max={10000} step={1} onChange={setTarget} />
+          <p className={tooBig ? "ds-error-text" : "ds-small"}>
+            {tooBig ? `It is already ${humanSize(bytes)}. Type a smaller size.`
+              : "Tries Recommended, then Strong, then Smallest, and keeps the first that fits. If none fits, you get the smallest it can make and what is still taking the space."}
+          </p>
+        </>
+      ) : (
+        <Choice label="How much" value={level} onChange={setLevel} options={[
+          { value: "light", label: "Light", hint: "No quality loss at all. Saves less." },
+          { value: "recommended", label: "Recommended", hint: "Photos stay sharp on screen and in print. Usually much smaller." },
+          { value: "strong", label: "Strong", hint: "Much smaller. Photos are good for reading on screen." },
+          { value: "smallest", label: "Smallest", hint: "As small as it goes. Photos get soft; text stays sharp." },
+        ]} />
+      )}
+      <p className="ds-small">The {what} stay exactly the same, and screenshots and drawings are never turned blurry. You see the new size when it is done, and Undo brings the old one back.</p>
     </Frame>
   );
 }
@@ -698,7 +721,8 @@ export function CompressPicturesDialog(props: Pick<ToolContext, "run" | "toast" 
       }}>
       <Choice label="How much" value={level} onChange={setLevel} options={[
         { value: "recommended", label: "Recommended", hint: "Long side up to 1800 px. Looks the same on screen." },
-        { value: "strong", label: "Strong", hint: "Long side up to 1100 px. Smallest files." },
+        { value: "strong", label: "Strong", hint: "Long side up to 1100 px. Much smaller." },
+        { value: "smallest", label: "Smallest", hint: "Long side up to 900 px. Smallest files; photos get soft." },
       ]} />
       <p className="ds-small">JPG stays JPG and PNG stays PNG (see-through parts are kept). Phone photos stay the right way up. Several pictures are saved together as one ZIP; your originals are not changed.</p>
     </Frame>

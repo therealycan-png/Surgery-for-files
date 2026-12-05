@@ -126,7 +126,8 @@ export function BatchDialog(props: { docs: DocInfo[]; onClose: () => void; onDon
           <select value={level} onChange={(e) => setLevel(e.target.value as Level)} disabled={running}>
             <option value="light">Light (no quality loss)</option>
             <option value="recommended">Recommended</option>
-            <option value="strong">Strong (smallest)</option>
+            <option value="strong">Strong</option>
+            <option value="smallest">Smallest (photos get soft)</option>
           </select>
         </label>
       )}

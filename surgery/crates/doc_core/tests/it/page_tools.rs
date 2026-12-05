@@ -187,7 +187,7 @@ fn compress_runs_on_pdfs_and_word_files_through_the_workspace() {
     let src = pdf_with_pages(dir.path(), "s.pdf", &["Small"]);
     let mut ws = Workspace::open(&dir.path().join("ws"), None).unwrap();
     let id = ws.import("s.pdf", fs::File::open(&src).unwrap()).unwrap().id;
-    let e = Edit::Compress { level: Level::Strong };
+    let e = Edit::Compress { level: Level::Strong, target_mb: None };
     let job = ws.begin(&id, &e).unwrap();
     let r = workspace::run(&job, &e);
     let outcome = ws.finish(job, r).unwrap();
