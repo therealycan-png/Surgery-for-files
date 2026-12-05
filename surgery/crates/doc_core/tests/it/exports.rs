@@ -97,3 +97,17 @@ fn stored_pictures_come_out_once_each_and_photos_byte_for_byte() {
     assert_eq!(solid[3], 255);
     assert!(solid[0] < 20 && solid[2] > 180, "{solid:?}");
 }
+
+#[test]
+fn opening_a_locked_pdf_asks_for_the_password() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = pdf_with_pages(dir.path(), "p.pdf", &["Locked text"]);
+    let locked = export::protect(&src, "pass-1234", dir.path()).unwrap();
+    let mut ws = doc_core::workspace::Workspace::open(&dir.path().join("ws"), None).unwrap();
+    let err = ws.import("l.pdf", fs::File::open(locked.path()).unwrap()).unwrap_err();
+    assert_eq!(err.to_string(), export::LOCKED);
+    assert!(ws.documents().unwrap().is_empty());
+    let open = export::unlock(locked.path(), "pass-1234", dir.path()).unwrap();
+    let info = ws.import("l.pdf", fs::File::open(open.path()).unwrap()).unwrap();
+    assert_eq!(page_texts(&ws.current_path(&info.id).unwrap()), ["Locked text"]);
+}

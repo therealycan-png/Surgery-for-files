@@ -25,6 +25,10 @@ use crate::safe_save::{write_verified, VerifiedOutput};
 /// Longest password MuPDF stores.
 const MAX_PASSWORD: usize = 120;
 
+/// The import error for a PDF that needs a password. The app recognises it
+/// and asks for the password.
+pub const LOCKED: &str = "This PDF is locked with a password.";
+
 /// Whether the PDF needs a password before it can be read.
 pub fn is_locked(path: &Path) -> Result<bool> {
     Ok(Document::open(path)?.needs_password()?)
@@ -332,7 +336,7 @@ fn with_mask(image: &Image, mask: &Image) -> Result<Pixmap> {
 
 /// One picture as itself, or several in a ZIP. Every picture is decoded
 /// again from what was written and checked.
-fn pack(
+pub(crate) fn pack(
     entries: Vec<(String, Vec<u8>)>,
     single_ext: &'static str,
     staging: &Path,

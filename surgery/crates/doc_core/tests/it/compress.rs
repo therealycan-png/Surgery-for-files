@@ -144,3 +144,66 @@ fn word_pictures_shrink_and_everything_else_stays_byte_for_byte() {
     assert_eq!(img.width().max(img.height()), 1800);
     assert_eq!(file_hash(&src), before);
 }
+
+#[test]
+fn a_turned_phone_photo_stays_the_right_way_up() {
+    let dir = tempfile::tempdir().unwrap();
+    // A big landscape photo tagged "turn a quarter clockwise" (EXIF 6), as
+    // a phone held upright saves it.
+    let plain = photo(2400, 1600);
+    let exif: &[u8] = &[
+        0xFF, 0xE1, 0x00, 0x22, b'E', b'x', b'i', b'f', 0, 0, b'I', b'I', 0x2A, 0, 8, 0, 0, 0,
+        1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    let mut bytes = plain[..2].to_vec();
+    bytes.extend_from_slice(exif);
+    bytes.extend_from_slice(&plain[2..]);
+    let src = dir.path().join("turned.jpg");
+    fs::write(&src, &bytes).unwrap();
+    let small = compress::picture_bytes(&bytes, Level::Strong).unwrap().expect("smaller");
+    let out = dir.path().join("small.jpg");
+    fs::write(&out, &small).unwrap();
+    let a = doc_core::pdf::picture::to_pdf(&src, dir.path()).unwrap();
+    let b = doc_core::pdf::picture::to_pdf(&out, dir.path()).unwrap();
+    let (sa, sb) = (doc_core::pdf::render::page_sizes(a.path()).unwrap(), doc_core::pdf::render::page_sizes(b.path()).unwrap());
+    assert_eq!(sa[0].width > sa[0].height, sb[0].width > sb[0].height, "{sa:?} vs {sb:?}");
+    // Turned the same way, not just the same shape: colour by colour.
+    let pixels = |p: &Path| {
+        let png = doc_core::pdf::render::page_png(p, 0, 60).unwrap();
+        mupdf::Image::from_bytes(&png).unwrap().to_pixmap().unwrap()
+    };
+    let (pa, pb) = (pixels(a.path()), pixels(b.path()));
+    let (w, h) = (pa.width().min(pb.width()) as usize, pa.height().min(pb.height()) as usize);
+    let (n, sa, sb) = (pa.n() as usize, pa.stride() as usize, pb.stride() as usize);
+    let mut diff = 0u64;
+    for y in 0..h {
+        for i in 0..w * n {
+            diff += pa.samples()[y * sa + i].abs_diff(pb.samples()[y * sb + i]) as u64;
+        }
+    }
+    let mean = diff as f64 / (w * h * n) as f64;
+    assert!(mean < 10.0, "mean colour difference {mean}");
+}
+
+#[test]
+fn many_pictures_come_back_as_one_zip_with_every_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let big = dir.path().join("big.jpg");
+    fs::write(&big, photo(3000, 2000)).unwrap();
+    let small = dir.path().join("small.jpg");
+    fs::write(&small, photo(300, 200)).unwrap();
+    let inputs = vec![
+        ("Holiday.jpg".to_owned(), big.clone()),
+        ("Holiday.jpg".to_owned(), small.clone()),
+    ];
+    let (out, saving) = compress::pictures(&inputs, Level::Recommended, dir.path()).unwrap().unwrap();
+    assert_eq!((out.ext, out.count), ("zip", 2));
+    assert!(saving.after * 2 < saving.before);
+    let zip = zip::ZipArchive::new(std::io::Cursor::new(fs::read(out.output.path()).unwrap())).unwrap();
+    let mut names: Vec<&str> = zip.file_names().collect();
+    names.sort();
+    assert_eq!(names, ["Holiday 2.jpg", "Holiday.jpg"]);
+
+    let (one, _) = compress::pictures(&inputs[..1], Level::Strong, dir.path()).unwrap().unwrap();
+    assert_eq!((one.ext, one.count), ("jpg", 1));
+}

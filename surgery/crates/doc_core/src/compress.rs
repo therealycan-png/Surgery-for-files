@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 use crate::ooxml::package::Package;
+use crate::pdf::picture::jpeg_orientation;
 use crate::pdf::{expect_pages, fingerprints};
 use crate::safe_save::{write_verified, VerifiedOutput};
 
@@ -97,7 +98,13 @@ pub fn picture_bytes(bytes: &[u8], level: Level) -> Result<Option<Vec<u8>>> {
     let image = Image::from_bytes(bytes)
         .map_err(|e| Error::Invalid(format!("a picture could not be read: {e}")))?;
     let out = if jpeg {
-        let pix = draw_scaled(&image, max, false)?;
+        // A phone's "turned" tag is not kept in the new file, so the turn
+        // is drawn into the pixels. Mirrored photos are left alone.
+        let turn = jpeg_orientation(bytes);
+        if ![1, 3, 6, 8].contains(&turn) {
+            return Ok(None);
+        }
+        let pix = draw_oriented(&image, max, false, turn)?;
         encode_jpeg(&pix, level.quality())?
     } else {
         // PNGs stay PNG (they may be see-through); only their size changes.
@@ -121,12 +128,12 @@ pub fn picture(input: &Path, level: Level, staging: &Path) -> Result<Option<(Ver
     let Some(small) = picture_bytes(&bytes, level)? else {
         return Ok(None);
     };
-    let before = Image::from_bytes(&bytes)?;
+    let before = upright_shape(&bytes)?;
     let out = write_verified(
         staging,
         suffix,
         |out| Ok(fs::write(out, &small)?),
-        |out| same_shape(&before, &Image::from_bytes(&fs::read(out)?)?),
+        |out| same_shape(before, upright_shape(&fs::read(out)?)?),
     )?;
     let saving = Saving { before: bytes.len() as u64, after: small.len() as u64 };
     Ok(Some((out, saving)))
@@ -135,12 +142,27 @@ pub fn picture(input: &Path, level: Level, staging: &Path) -> Result<Option<(Ver
 /// Draws an image at most `max` pixels on its long edge, as RGB or grey
 /// (or RGBA when `alpha`), converting any colour space on the way.
 pub(crate) fn draw_scaled(image: &Image, max: u32, alpha: bool) -> Result<Pixmap> {
+    draw_oriented(image, max, alpha, 1)
+}
+
+/// Like [`draw_scaled`], turned upright for EXIF orientation 1, 3, 6 or 8.
+fn draw_oriented(image: &Image, max: u32, alpha: bool, turn: u16) -> Result<Pixmap> {
     let (w, h) = (image.width().max(1), image.height().max(1));
     let scale = (max as f32 / w.max(h) as f32).min(1.0);
-    let (tw, th) = (
+    let (sw, sh) = (
         ((w as f32 * scale).round() as i32).max(1),
         ((h as f32 * scale).round() as i32).max(1),
     );
+    let quarter = turn == 6 || turn == 8;
+    let (tw, th) = if quarter { (sh, sw) } else { (sw, sh) };
+    let (fw, fh) = (tw as f32, th as f32);
+    // Maps the picture's unit square onto the target, turned.
+    let place = match turn {
+        3 => Matrix::new(-fw, 0.0, 0.0, -fh, fw, fh),
+        6 => Matrix::new(0.0, fh, -fw, 0.0, fw, 0.0),
+        8 => Matrix::new(0.0, -fh, fw, 0.0, 0.0, fh),
+        _ => Matrix::new_scale(fw, fh),
+    };
     let gray = image.color_space().is_some_and(|c| c.n() == 1) && !alpha;
     let cs = if gray { Colorspace::device_gray() } else { Colorspace::device_rgb() };
     let mut target = Pixmap::new_with_w_h(&cs, tw, th, alpha)?;
@@ -153,7 +175,7 @@ pub(crate) fn draw_scaled(image: &Image, max: u32, alpha: bool) -> Result<Pixmap
         let device = Device::from_pixmap(&target)?;
         device.fill_image(
             image,
-            &Matrix::new_scale(tw as f32, th as f32),
+            &place,
             1.0,
             ColorParams::default(),
         )?;
@@ -185,9 +207,20 @@ pub(crate) fn encode_jpeg(pix: &Pixmap, quality: u8) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// Width and height of a picture file as it is shown (after any turn tag).
+fn upright_shape(bytes: &[u8]) -> Result<(u32, u32)> {
+    let img = Image::from_bytes(bytes)?;
+    let turned = bytes.starts_with(&[0xFF, 0xD8]) && jpeg_orientation(bytes) >= 5;
+    Ok(if turned { (img.height(), img.width()) } else { (img.width(), img.height()) })
+}
+
+fn shape(i: &Image) -> (u32, u32) {
+    (i.width(), i.height())
+}
+
 /// Same aspect ratio, within a pixel of rounding.
-fn same_shape(a: &Image, b: &Image) -> Result<()> {
-    let (aw, ah, bw, bh) = (a.width() as f32, a.height() as f32, b.width() as f32, b.height() as f32);
+fn same_shape(a: (u32, u32), b: (u32, u32)) -> Result<()> {
+    let (aw, ah, bw, bh) = (a.0 as f32, a.1 as f32, b.0 as f32, b.1 as f32);
     if bw < 1.0 || bh < 1.0 || ((aw / ah) - (bw / bh)).abs() > 2.0 / bw.min(bh) + 0.01 {
         return Err(Error::Verify("a picture changed shape".into()));
     }
@@ -288,6 +321,9 @@ fn smaller_image(obj: &PdfObject, max: u32, quality: u8) -> Result<Option<Smalle
     let filters = filter_names(obj)?;
     let raw = obj.read_raw_stream()?;
     let (image, from_jpeg) = match filters.as_slice() {
+        // A turn tag inside a PDF picture is ignored by PDF readers but
+        // not by every decoder; such pictures are left alone.
+        [f] if f == "DCTDecode" && jpeg_orientation(&raw) != 1 => return Ok(None),
         [f] if f == "DCTDecode" => (Image::from_bytes(&raw)?, true),
         [f] if f == "FlateDecode" => match flate_pixmap(obj)? {
             Some(p) => (Image::from_pixmap(&p)?, false),
@@ -434,6 +470,11 @@ pub fn office(input: &Path, level: Level, staging: &Path) -> Result<Option<(Veri
             continue;
         }
         let bytes = pkg.read(&name)?;
+        // Word and PowerPoint do not all read a photo's turn tag the same
+        // way; a tagged photo is left exactly as it is.
+        if bytes.starts_with(&[0xFF, 0xD8]) && jpeg_orientation(&bytes) != 1 {
+            continue;
+        }
         if let Ok(Some(small)) = picture_bytes(&bytes, level) {
             pkg.write(&name, small);
             changed.push((name, bytes));
@@ -458,7 +499,7 @@ pub fn office(input: &Path, level: Level, staging: &Path) -> Result<Option<(Veri
             for name in names {
                 let now = after.read(&name)?;
                 if let Some((_, old)) = changed.iter().find(|(n, _)| *n == name) {
-                    same_shape(&Image::from_bytes(old)?, &Image::from_bytes(&now)?)?;
+                    same_shape(shape(&Image::from_bytes(old)?), shape(&Image::from_bytes(&now)?))?;
                 } else if !touched.contains(name.as_str()) && original.read(&name)? != now {
                     return Err(Error::Verify(format!("{name} changed but should not have")));
                 }
@@ -468,4 +509,50 @@ pub fn office(input: &Path, level: Level, staging: &Path) -> Result<Option<(Veri
     )?;
     let after = fs::metadata(out.path())?.len();
     Ok((after < before).then_some((out, Saving { before, after })))
+}
+
+// ---------------------------------------------------------------- batches
+
+/// Compresses several picture files. Pictures that cannot get smaller go in
+/// unchanged, so the result always has all of them: one picture, or a ZIP.
+/// `None` when not one of them got smaller.
+pub fn pictures(
+    inputs: &[(String, std::path::PathBuf)],
+    level: Level,
+    staging: &Path,
+) -> Result<Option<(crate::pdf::export::Exported, Saving)>> {
+    if inputs.is_empty() {
+        return Err(Error::Invalid("pick at least one picture".into()));
+    }
+    let mut entries = Vec::new();
+    let mut shapes = Vec::new();
+    let (mut before, mut after) = (0u64, 0u64);
+    let mut names = std::collections::BTreeSet::new();
+    for (name, path) in inputs {
+        let bytes = fs::read(path)?;
+        let original = upright_shape(&bytes)
+            .map_err(|_| Error::Invalid(format!("'{name}' is not a JPG or PNG picture")))?;
+        let ext = match crate::pdf::picture::picture_type(&bytes) {
+            Some(t) if t.contains("png") => "png",
+            Some(_) => "jpg",
+            None => return Err(Error::Invalid(format!("'{name}' is not a JPG or PNG picture"))),
+        };
+        let small = picture_bytes(&bytes, level)?.filter(|s| s.len() < bytes.len());
+        // A new picture is upright; one kept as it was keeps its own tag.
+        let original = if small.is_some() { original } else { shape(&Image::from_bytes(&bytes)?) };
+        before += bytes.len() as u64;
+        let data = small.unwrap_or(bytes);
+        after += data.len() as u64;
+        let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s);
+        let file = crate::safe_save::first_free_name(&format!("{stem}.{ext}"), |c| names.contains(c));
+        names.insert(file.clone());
+        shapes.push(original);
+        entries.push((file, data));
+    }
+    if after >= before {
+        return Ok(None);
+    }
+    let ext = if entries[0].0.ends_with(".png") { "png" } else { "jpg" };
+    let out = crate::pdf::export::pack(entries, ext, staging, |i, img| same_shape(shapes[i], shape(img)))?;
+    Ok(Some((out, Saving { before, after })))
 }

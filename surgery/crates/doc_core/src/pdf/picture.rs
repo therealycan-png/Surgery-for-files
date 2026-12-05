@@ -27,6 +27,58 @@ const MAX_DIFF: f64 = 6.0;
 
 /// The MIME type of a picture this app can turn into a page, by its first
 /// bytes; `None` for anything else.
+/// The EXIF orientation of a JPEG (1 = upright, 3 = upside down, 6 = turn a
+/// quarter clockwise to show, 8 = a quarter anticlockwise; 2, 4, 5, 7 are
+/// mirrored). 1 when the file has no such tag.
+pub fn jpeg_orientation(bytes: &[u8]) -> u16 {
+    let mut i = 2;
+    while i + 4 <= bytes.len() && bytes.starts_with(&[0xFF, 0xD8]) {
+        if bytes[i] != 0xFF {
+            break;
+        }
+        let marker = bytes[i + 1];
+        let len = u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]) as usize;
+        if marker == 0xDA || len < 2 {
+            break; // picture data starts; no more headers
+        }
+        let seg = &bytes[(i + 4).min(bytes.len())..(i + 2 + len).min(bytes.len())];
+        if marker == 0xE1 && seg.starts_with(b"Exif\0\0") {
+            if let Some(o) = exif_orientation(&seg[6..]) {
+                return o;
+            }
+        }
+        i += 2 + len;
+    }
+    1
+}
+
+fn exif_orientation(t: &[u8]) -> Option<u16> {
+    let le = match t.get(..2)? {
+        b"II" => true,
+        b"MM" => false,
+        _ => return None,
+    };
+    let u16_at = |o: usize| -> Option<u16> {
+        let b = t.get(o..o + 2)?;
+        Some(if le { u16::from_le_bytes([b[0], b[1]]) } else { u16::from_be_bytes([b[0], b[1]]) })
+    };
+    let u32_at = |o: usize| -> Option<u32> {
+        let b = t.get(o..o + 4)?;
+        let a = [b[0], b[1], b[2], b[3]];
+        Some(if le { u32::from_le_bytes(a) } else { u32::from_be_bytes(a) })
+    };
+    let ifd = u32_at(4)? as usize;
+    let n = u16_at(ifd)? as usize;
+    for k in 0..n.min(64) {
+        let e = ifd + 2 + k * 12;
+        if u16_at(e)? == 0x0112 {
+            let v = u16_at(e + 8)?;
+            return (1..=8).contains(&v).then_some(v);
+        }
+    }
+    None
+}
+
 pub fn picture_type(head: &[u8]) -> Option<&'static str> {
     if head.starts_with(&[0xFF, 0xD8, 0xFF]) {
         Some("image/jpeg")

@@ -248,6 +248,9 @@ impl Workspace {
                     "'{name}' is not a PDF, Word, PowerPoint, JPG or PNG file this app can open"
                 ))
             })?;
+            if kind == DocKind::Pdf && pdf::export::is_locked(&incoming)? {
+                return Err(Error::Invalid(pdf::export::LOCKED.into()));
+            }
             let file = format!("v0.{}", kind.ext());
             fs::rename(&incoming, dir.join(&file))?;
             Ok((kind, file, name.to_owned(), false))
