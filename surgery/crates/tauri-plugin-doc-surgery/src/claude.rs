@@ -80,6 +80,11 @@ pub async fn prepare_for_claude<R: Runtime>(app: AppHandle<R>, id: String, optio
                     std::fs::write(tmp.path(), pdf).map_err(|e| e.to_string())?;
                     converted = Some(tmp);
                 }
+                // Pictures (or a PDF) alone cannot be made without it.
+                Err(e) if !options.text => {
+                    let what = if kind == DocKind::Pptx { "slides" } else { "pages" };
+                    return Err(format!("Pictures of the {what} are made by the helper, and {e}."));
+                }
                 Err(e) => notes.push(format!("How the pages look is not included ({e}).")),
             }
         }

@@ -203,7 +203,7 @@ export function installDevMock() {
       case "plugin:doc-surgery|prepare_for_claude": {
         const stem = "Defense slides";
         const photos = Array.from({ length: 43 }, (_, i) => ({
-          name: `${stem} - slide ${String(i + 1).padStart(2, "0")}.jpg`, mime: "image/jpeg", bytes: 180000 + ((i * 7919) % 90000), what: `Photo of slide ${i + 1}`, kind: "picture",
+          name: `${stem} - slide ${String(i + 1).padStart(2, "0")}.${args.options.png ? "png" : "jpg"}`, mime: args.options.png ? "image/png" : "image/jpeg", bytes: 180000 + ((i * 7919) % 90000), what: `Photo of slide ${i + 1}`, kind: "picture",
         }));
         const files = [
           { name: `${stem} - text.md`, mime: "text/markdown", bytes: 21480, what: "All the text", kind: "text" },

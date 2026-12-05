@@ -76,7 +76,7 @@ fn parts_that_are_too_big_are_compressed_then_split_until_each_fits() {
     assert!(fs::metadata(&src).unwrap().len() > 2 << 20);
 
     let out = dir.path().join("out");
-    let opts = Options { text: false, pdf: true, pictures: false, max_mb: 1.0 };
+    let opts = Options { text: false, pdf: true, pictures: false, max_mb: 1.0, ..Options::default() };
     let s = Source { name: "Photos.pdf", kind: DocKind::Pdf, file: &src, pdf: Some(&src) };
     let pack = claude::make(&s, &opts, &out, dir.path()).unwrap();
     assert!(pack.files.len() >= 2, "{:?}", pack.files);
@@ -178,7 +178,7 @@ fn handwriting_and_unnamed_pictures_point_to_the_slide_photo() {
     let src = crate::ink::slide_with_ink(dir.path());
     // Without photos: the text says what it is missing.
     let out = dir.path().join("text");
-    let opts = Options { text: true, pdf: false, pictures: false, max_mb: 25.0 };
+    let opts = Options { text: true, pdf: false, pictures: false, max_mb: 25.0, ..Options::default() };
     let s = Source { name: "Annotated.pptx", kind: DocKind::Pptx, file: &src, pdf: None };
     claude::make(&s, &opts, &out, dir.path()).unwrap();
     let text = read(&out, "Annotated - text.md");
@@ -189,7 +189,7 @@ fn handwriting_and_unnamed_pictures_point_to_the_slide_photo() {
     // text names the photo that shows them.
     let pdf = crate::fixtures::pdf_with_pages(dir.path(), "slides.pdf", &["A", "B", "C"]);
     let out = dir.path().join("photos");
-    let opts = Options { text: true, pdf: false, pictures: true, max_mb: 25.0 };
+    let opts = Options { text: true, pdf: false, pictures: true, max_mb: 25.0, ..Options::default() };
     let s = Source { name: "Annotated.pptx", kind: DocKind::Pptx, file: &src, pdf: Some(&pdf) };
     let pack = claude::make(&s, &opts, &out, dir.path()).unwrap();
     let names: Vec<&str> = pack.files.iter().map(|f| f.name.as_str()).collect();
@@ -212,10 +212,28 @@ fn plain_shape_names_are_not_passed_off_as_descriptions() {
     let src = dir.path().join("Plain.pptx");
     pkg.save(&src).unwrap();
     let out = dir.path().join("out");
-    let opts = Options { text: true, pdf: false, pictures: false, max_mb: 25.0 };
+    let opts = Options { text: true, pdf: false, pictures: false, max_mb: 25.0, ..Options::default() };
     let s = Source { name: "Plain.pptx", kind: DocKind::Pptx, file: &src, pdf: None };
     claude::make(&s, &opts, &out, dir.path()).unwrap();
     let text = read(&out, "Plain - text.md");
     assert!(!text.contains("Object 3") && !text.contains("Pictures on this slide"), "{text}");
     assert!(text.contains("_Not in this text: 1 picture or equation with no description."), "{text}");
+}
+
+#[test]
+fn pictures_can_be_png_and_any_size_in_range() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = crate::fixtures::pdf_with_pages(dir.path(), "Deck.pdf", &["One", "Two"]);
+    let out = dir.path().join("out");
+    let opts = Options { text: false, pdf: false, pictures: true, picture_edge: Some(2400), png: true, ..Options::default() };
+    let s = Source { name: "Deck.pdf", kind: DocKind::Pdf, file: &src, pdf: Some(&src) };
+    let pack = claude::make(&s, &opts, &out, dir.path()).unwrap();
+    let names: Vec<&str> = pack.files.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["Deck - page 01.png", "Deck - page 02.png"]);
+    assert!(pack.files.iter().all(|f| f.mime == "image/png"));
+    let img = mupdf::Image::from_bytes(&fs::read(out.join("Deck - page 01.png")).unwrap()).unwrap();
+    assert_eq!(img.width().max(img.height()), 2400);
+
+    let bad = Options { picture_edge: Some(100), ..opts };
+    assert!(claude::make(&s, &bad, &dir.path().join("bad"), dir.path()).is_err());
 }

@@ -16,7 +16,7 @@ export type ToolId =
   | "merge" | "split" | "organize" | "blank" | "duplicate" | "stitch"
   | "compress" | "compress-pictures" | "repair" | "ocr"
   | "office-to-pdf" | "any-to-pdf"
-  | "pdf-to-word" | "pdf-to-pictures" | "extract-pictures" | "pdf-to-text"
+  | "pdf-to-word" | "pdf-to-pictures" | "extract-pictures" | "pdf-to-text" | "office-to-pictures"
   | "edit-text" | "sign" | "watermark" | "numbers" | "crop"
   | "protect" | "unlock" | "redact"
   | "batch" | "claude";
@@ -68,6 +68,12 @@ export const CATEGORIES: { name: string; tools: ToolDef[] }[] = [
       { id: "pdf-to-pictures", label: "PDF to JPG / PNG", desc: "Each page as a picture", icon: "image", needs: "pdf" },
       { id: "extract-pictures", label: "Extract pictures", desc: "Every picture stored inside", icon: "image", needs: "pdf" },
       { id: "pdf-to-text", label: "PDF to text", desc: "All the text as a .txt file", icon: "text", needs: "doc" },
+    ],
+  },
+  {
+    name: "Convert from Word / PowerPoint",
+    tools: [
+      { id: "office-to-pictures", label: "PowerPoint / Word to JPG", desc: "Each slide or page as a picture, handwriting kept", icon: "image", needs: "office" },
     ],
   },
   {
@@ -227,6 +233,7 @@ export function ToolDialog(props: ToolContext & { tool: ToolId }) {
       case "pdf-to-pictures": return <PicturesTool {...props} />;
       case "sign": return <SignTool {...props} />;
       case "claude": return <ClaudeTool {...props} />;
+      case "office-to-pictures": return <OfficePicturesTool {...props} />;
       default: return null;
     }
   })();
@@ -768,6 +775,42 @@ export function CompressPicturesDialog(props: Pick<ToolContext, "run" | "toast" 
 
 const FOLDER_KEY = "ds-claude-folder";
 
+// ---- Word / PowerPoint to pictures ----
+
+function OfficePicturesTool(ctx: ToolContext) {
+  const slides = ctx.doc.kind === "pptx";
+  const unit = slides ? "slide" : "page";
+  const [png, setPng] = useState(false);
+  const [edge, setEdge] = useState(1920);
+  const [pack, setPack] = useState<api.ClaudePack | null>(null);
+  const helper = useHelper();
+  const stem = ctx.doc.name.replace(/\.[^.]+$/, "");
+  if (pack) return <PackReady ctx={ctx} pack={pack} stem={stem} />;
+  return (
+    <Frame ctx={ctx} title={slides ? "PowerPoint to pictures" : "Word to pictures"} action="Make the pictures" ok
+      onRun={async () => {
+        const made = await ctx.run(`Drawing every ${unit}…`, () =>
+          api.prepareForClaude(ctx.doc.id, { text: false, pdf: false, pictures: true, max_mb: 500, picture_edge: edge, png }));
+        if (made) setPack(made);
+        return false;
+      }}>
+      <p className="ds-small">Every {unit} as a picture, exactly as it looks: handwriting, equations and drawings included. Then share them to any app or save them for your gallery.</p>
+      <Choice label="Type" value={png ? "png" : "jpg"} onChange={(v) => setPng(v === "png")} options={[
+        { value: "jpg", label: "JPG", hint: "Smaller; for sharing and chats" },
+        { value: "png", label: "PNG", hint: "Sharpest text and lines; larger" },
+      ]} />
+      <Choice label="Size" value={edge} onChange={setEdge} options={[
+        { value: 1568, label: "For chats", hint: "1568 px long side, what Claude reads" },
+        { value: 1920, label: "Full HD", hint: "1920 px long side" },
+        { value: 3840, label: "Print", hint: "3840 px long side (4K)" },
+      ]} />
+      {helper.status !== null && !helper.status.running && (
+        <HelperCard helper={helper} reason={`Pictures of ${slides ? "slides" : "Word pages"} are drawn by the helper (LibreOffice on this tablet). Start it, then tap Make the pictures.`} />
+      )}
+    </Frame>
+  );
+}
+
 /** Files per message most chats accept. */
 const GROUP = 20;
 
@@ -782,9 +825,6 @@ function ClaudeTool(ctx: ToolContext) {
   const [pdf, setPdf] = useState(!slides);
   const [maxMb, setMaxMb] = useState(25);
   const [pack, setPack] = useState<api.ClaudePack | null>(null);
-  const [savedTo, setSavedTo] = useState<string | null>(() => {
-    try { return localStorage.getItem(FOLDER_KEY); } catch { return null; }
-  });
   const helper = useHelper();
   const stem = ctx.doc.name.replace(/\.[^.]+$/, "");
   const needsHelper = office && (pictures || pdf) && helper.status !== null && !helper.status.running;
@@ -817,6 +857,16 @@ function ClaudeTool(ctx: ToolContext) {
     );
   }
 
+  return <PackReady ctx={ctx} pack={pack} stem={stem} forClaude />;
+}
+
+/** The files made, in order, with Share (all, or in groups), Save to a
+ *  folder (remembered) and Copy for text. */
+function PackReady(props: { ctx: ToolContext; pack: api.ClaudePack; stem: string; forClaude?: boolean }) {
+  const { ctx, pack, stem, forClaude } = props;
+  const [savedTo, setSavedTo] = useState<string | null>(() => {
+    try { return localStorage.getItem(FOLDER_KEY); } catch { return null; }
+  });
   const texts = pack.files.filter((f) => f.kind === "text");
   const groups: { from: number; to: number; names: string[] }[] = [];
   for (let i = 0; i < pack.files.length; i += GROUP) {
@@ -824,22 +874,22 @@ function ClaudeTool(ctx: ToolContext) {
     groups.push({ from: i + 1, to: i + part.length, names: part.map((f) => f.name) });
   }
   const save = async (choose: boolean) => {
-    const done = await ctx.run("Saving…", () => api.saveForClaude(pack.token, `${stem} for Claude`, choose));
+    const done = await ctx.run("Saving…", () => api.saveForClaude(pack.token, forClaude ? `${stem} for Claude` : `${stem} pictures`, choose));
     if (!done) return;
     const where = done.parent ? `${done.parent} › ${done.folder}` : done.folder;
     try { localStorage.setItem(FOLDER_KEY, done.parent || done.folder); } catch { /* fine */ }
     setSavedTo(done.parent || done.folder);
-    ctx.toast(`Saved ${done.count} file${done.count === 1 ? "" : "s"} in ${where}. In any chat, tap + and pick them from there.`);
+    ctx.toast(`Saved ${done.count} file${done.count === 1 ? "" : "s"} in ${where}.${forClaude ? " In any chat, tap + and pick them from there." : ""}`);
   };
   return (
-    <Dialog title="Ready for Claude" onClose={ctx.onClose}
+    <Dialog title={forClaude ? "Ready for Claude" : "Pictures ready"} onClose={ctx.onClose}
       actions={<>
         <Button label="Close" onClick={ctx.onClose} />
         <Button label={groups.length > 1 ? "Share all…" : "Share…"} icon="send" onClick={() => ctx.run("Opening…", () => api.shareForClaude(pack.token))} />
         <Button label={savedTo ? `Save to ${savedTo}` : "Save to a folder"} tone="primary" icon="save" onClick={() => save(false)} />
       </>}>
       <div className="ds-tool-body">
-        <p className="ds-small">{pack.files.length} file{pack.files.length === 1 ? "" : "s"}, {api.humanSize(pack.total)} in all. Send them in this order.</p>
+        <p className="ds-small">{pack.files.length} file{pack.files.length === 1 ? "" : "s"}, {api.humanSize(pack.total)} in all.{forClaude ? " Send them in this order." : ""}</p>
         <ul className="ds-pack">
           {pack.files.map((f) => (
             <li key={f.name}>
@@ -857,7 +907,7 @@ function ClaudeTool(ctx: ToolContext) {
         {pack.notes.filter((n) => !(groups.length > 1 && n.startsWith("That is "))).map((n) => <p key={n} className="ds-note">{n}</p>)}
         {groups.length > 1 && (
           <div className="ds-groups">
-            <p className="ds-small">Chats take about {GROUP} files at a time. Share them in order, one group per message:</p>
+            <p className="ds-small">Chats and most apps take about {GROUP} files at a time. Share them in order, one group per message:</p>
             <div className="ds-group-buttons">
               {groups.map((g) => (
                 <Button key={g.from} label={`Share ${g.from}–${g.to}`} icon="send"
@@ -867,8 +917,13 @@ function ClaudeTool(ctx: ToolContext) {
           </div>
         )}
         <div className="ds-howto">
-          <p><strong>A chat you already have:</strong> save to a folder, then in that chat tap <strong>+</strong> › Files and pick them.{texts.length ? " Or tap Copy and paste the text." : ""}</p>
-          <p><strong>A new chat, or any other app:</strong> Share… and pick Claude or the app.</p>
+          {forClaude ? <>
+            <p><strong>A chat you already have:</strong> save to a folder, then in that chat tap <strong>+</strong> › Files and pick them.{texts.length ? " Or tap Copy and paste the text." : ""}</p>
+            <p><strong>A new chat, or any other app:</strong> Share… and pick Claude or the app.</p>
+          </> : <>
+            <p><strong>Gallery:</strong> save to a folder inside Pictures and they show in your gallery.</p>
+            <p><strong>Any app or chat:</strong> Share… and pick it.</p>
+          </>}
           {savedTo && <button className="ds-linklike" onClick={() => save(true)}>Save to a different folder</button>}
         </div>
       </div>

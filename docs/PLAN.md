@@ -225,3 +225,8 @@ patches and copies our code in. The submodule itself stays clean.
   as PDF. Send to Claude now makes photos of every slide by default for
   slides, the text points to the photo that shows each slide's handwriting
   and equations, and over 20 files can be shared one group per message.
+- **PowerPoint / Word to JPG or PNG (1.4.2)**: a tool of its own under
+  "Convert from Word / PowerPoint": every slide or page as a picture with
+  handwriting kept, three sizes, shared to any app or saved as separate
+  files for the gallery. Photos of PDF pages in Send to Claude now include
+  the PDF's own annotations (highlights, pen, notes).

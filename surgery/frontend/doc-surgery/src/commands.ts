@@ -287,7 +287,7 @@ export async function pickFilesOf(name: string, extensions: string[], multiple =
 
 // ---- Send to Claude ----
 
-export interface ClaudeOptions { text: boolean; pdf: boolean; pictures: boolean; max_mb: number }
+export interface ClaudeOptions { text: boolean; pdf: boolean; pictures: boolean; max_mb: number; picture_edge?: number; png?: boolean }
 export interface PackFile { name: string; mime: string; bytes: number; what: string; kind: "text" | "pdf" | "picture" }
 export interface ClaudePack { token: string; files: PackFile[]; notes: string[]; total: number }
 export interface SavedFolder { folder: string; parent: string; count: number }

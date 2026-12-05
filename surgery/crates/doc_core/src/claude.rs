@@ -47,6 +47,12 @@ pub struct Options {
     /// Largest file, in MB.
     #[serde(default = "default_mb")]
     pub max_mb: f64,
+    /// Long edge of page pictures, in pixels (default [`PICTURE_EDGE`]).
+    #[serde(default)]
+    pub picture_edge: Option<u32>,
+    /// Page pictures as PNG (sharp lines, larger) instead of JPG.
+    #[serde(default)]
+    pub png: bool,
 }
 
 fn yes() -> bool {
@@ -58,7 +64,7 @@ fn default_mb() -> f64 {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { text: true, pdf: true, pictures: false, max_mb: default_mb() }
+        Self { text: true, pdf: true, pictures: false, max_mb: default_mb(), picture_edge: None, png: false }
     }
 }
 
@@ -139,7 +145,7 @@ pub fn make(src: &Source, opts: &Options, out_dir: &Path, staging: &Path) -> Res
             write_pdf_parts(pdf_path, &stem, src.kind, max, out_dir, staging, &mut pack)?;
         }
         if opts.pictures {
-            write_page_pictures(pdf_path, &stem, src.kind, out_dir, &mut pack)?;
+            write_page_pictures(pdf_path, &stem, src.kind, opts, out_dir, &mut pack)?;
         }
     } else if opts.pictures && src.kind == DocKind::Pptx {
         // The pictures inside a slide deck, cut out of their slides, lose
@@ -225,12 +231,13 @@ fn photo_names(src: &Source, opts: &Options, stem: &str) -> Result<Option<Vec<St
     if n != ooxml::slides(src.file)?.len() {
         return Ok(None);
     }
-    Ok(Some((0..n).map(|i| picture_name(stem, "slide", i, n)).collect()))
+    let ext = if opts.png { "png" } else { "jpg" };
+    Ok(Some((0..n).map(|i| picture_name(stem, "slide", i, n, ext)).collect()))
 }
 
-fn picture_name(stem: &str, word: &str, i: usize, n: usize) -> String {
+fn picture_name(stem: &str, word: &str, i: usize, n: usize, ext: &str) -> String {
     let digits = n.to_string().len().max(2);
-    format!("{stem} - {word} {:0digits$}.jpg", i + 1)
+    format!("{stem} - {word} {:0digits$}.{ext}", i + 1)
 }
 
 /// What a picture's name says. PowerPoint names shapes "Picture 4",
@@ -563,21 +570,35 @@ fn write_pdf_parts(pdf_path: &Path, stem: &str, kind: DocKind, max: u64, out_dir
     Ok(())
 }
 
-fn write_page_pictures(pdf_path: &Path, stem: &str, kind: DocKind, out_dir: &Path, pack: &mut Pack) -> Result<()> {
+/// Long edges the picture size may be set to.
+pub const PICTURE_EDGES: std::ops::RangeInclusive<u32> = 600..=4000;
+
+fn write_page_pictures(pdf_path: &Path, stem: &str, kind: DocKind, opts: &Options, out_dir: &Path, pack: &mut Pack) -> Result<()> {
+    let edge = opts.picture_edge.unwrap_or(PICTURE_EDGE);
+    if !PICTURE_EDGES.contains(&edge) {
+        return Err(Error::Invalid(format!("the picture size must be {} to {} pixels", PICTURE_EDGES.start(), PICTURE_EDGES.end())));
+    }
     let doc = Document::open(pdf_path)?;
     let n = doc.page_count()?;
     let word = if kind == DocKind::Pptx { "slide" } else { "page" };
+    let (ext, mime) = if opts.png { ("png", "image/png") } else { ("jpg", "image/jpeg") };
     for i in 0..n {
         let page = doc.load_page(i)?;
         let b = page.bounds()?;
         let long = (b.x1 - b.x0).max(b.y1 - b.y0).max(1.0);
-        let s = PICTURE_EDGE as f32 / long;
-        let pix = page.to_pixmap(&Matrix::new_scale(s, s), &Colorspace::device_rgb(), false, false)?;
-        let jpg = encode_jpeg(&pix, 82)?;
-        let name = picture_name(stem, word, i as usize, n as usize);
-        fs::write(out_dir.join(&name), &jpg)?;
+        let s = edge as f32 / long;
+        let pix = page.to_pixmap(&Matrix::new_scale(s, s), &Colorspace::device_rgb(), false, true)?;
+        let data = if opts.png {
+            let mut v = Vec::new();
+            pix.write_to(&mut v, ImageFormat::PNG)?;
+            v
+        } else {
+            encode_jpeg(&pix, if edge > PICTURE_EDGE { 88 } else { 82 })?
+        };
+        let name = picture_name(stem, word, i as usize, n as usize, ext);
+        fs::write(out_dir.join(&name), &data)?;
         let what = format!("Photo of {word} {}", i + 1);
-        pack.files.push(PackFile { name, mime: "image/jpeg", bytes: jpg.len() as u64, what, kind: "picture" });
+        pack.files.push(PackFile { name, mime, bytes: data.len() as u64, what, kind: "picture" });
     }
     Ok(())
 }

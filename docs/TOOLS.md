@@ -33,6 +33,8 @@ mindmap
       JPG and PNG ✅
       Word and PowerPoint ✅ helper
       Excel, ODF, RTF, TXT, HTML, old Office 🆕 helper
+    Convert from Word / PowerPoint
+      PowerPoint / Word to JPG or PNG 🆕 helper, handwriting kept
     Convert from PDF
       Word ✅
       JPG / PNG pages 🆕
@@ -132,6 +134,16 @@ helper, a copy gets each Fallback picture in the strokes' place
 (`ooxml::ink::drawable`), so slide photos, PDFs, previews and Save as PDF
 show the handwriting. Strokes with no picture in the file are counted and
 reported. The user's file is never changed.
+
+### Convert from Word / PowerPoint › to JPG / PNG
+
+New in 1.4.2. Every slide or page as a picture, drawn by the helper (with
+handwriting put back first, see Send to Claude), at 1568 px (what Claude
+reads), 1920 px or 3840 px on the long side, JPG or PNG. Uses the same
+engine and ready screen as Send to Claude: Share… to any app (in groups of
+20 when there are more), or save as separate files into a folder (inside
+Pictures they show in the gallery). Not a ZIP: a gallery cannot open one.
+Without the helper it says so and shows how to start it.
 
 ### Optimize › Compress
 
