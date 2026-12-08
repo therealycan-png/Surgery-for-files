@@ -11,7 +11,7 @@ use crate::fixtures::{file_hash, page_texts, pdf_with_pages};
 use crate::office_fixtures::{docx, part};
 
 /// A photo-like JPEG (smooth colours with fine grain), as a phone makes.
-fn photo(w: u16, h: u16) -> Vec<u8> {
+pub fn photo(w: u16, h: u16) -> Vec<u8> {
     let mut data = Vec::with_capacity(w as usize * h as usize * 3);
     let mut seed = 12345u32;
     for y in 0..h as u32 {
@@ -30,7 +30,7 @@ fn photo(w: u16, h: u16) -> Vec<u8> {
 }
 
 /// A one-page PDF with a line of text and a big photo.
-fn pdf_with_photo(dir: &Path) -> PathBuf {
+pub fn pdf_with_photo(dir: &Path) -> PathBuf {
     let text = pdf_with_pages(dir, "base.pdf", &["Report text stays"]);
     let mut doc = PdfDocument::open(text.to_str().unwrap()).unwrap();
     let mut page = doc.load_pdf_page(0).unwrap();

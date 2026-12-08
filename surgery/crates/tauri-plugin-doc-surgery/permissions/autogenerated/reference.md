@@ -10,6 +10,8 @@ Every Surgery for Files command. They read the files the user picks, work on pri
 - `allow-render-page`
 - `allow-pdf-text-lines`
 - `allow-search-pdf`
+- `allow-hidden-info`
+- `allow-size-report`
 - `allow-apply-edit`
 - `allow-split-document`
 - `allow-undo`
@@ -26,6 +28,7 @@ Every Surgery for Files command. They read the files the user picks, work on pri
 - `allow-export-office-pdf`
 - `allow-office-to-pdf-document`
 - `allow-pdf-to-word`
+- `allow-make-handouts`
 - `allow-preview-line-at`
 - `allow-helper-status`
 - `allow-helper-start`
@@ -340,6 +343,32 @@ Denies the helper_status command without any pre-configured scope.
 <tr>
 <td>
 
+`doc-surgery:allow-hidden-info`
+
+</td>
+<td>
+
+Enables the hidden_info command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-hidden-info`
+
+</td>
+<td>
+
+Denies the hidden_info command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `doc-surgery:allow-list-documents`
 
 </td>
@@ -359,6 +388,32 @@ Enables the list_documents command without any pre-configured scope.
 <td>
 
 Denies the list_documents command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-make-handouts`
+
+</td>
+<td>
+
+Enables the make_handouts command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-make-handouts`
+
+</td>
+<td>
+
+Denies the make_handouts command without any pre-configured scope.
 
 </td>
 </tr>
@@ -905,6 +960,32 @@ Enables the share_for_claude command without any pre-configured scope.
 <td>
 
 Denies the share_for_claude command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-size-report`
+
+</td>
+<td>
+
+Enables the size_report command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-size-report`
+
+</td>
+<td>
+
+Denies the size_report command without any pre-configured scope.
 
 </td>
 </tr>

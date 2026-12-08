@@ -10,6 +10,7 @@
 pub mod claude;
 pub mod compress;
 pub mod error;
+pub mod hidden;
 pub mod journal;
 pub mod ooxml;
 pub mod pdf;

@@ -82,6 +82,26 @@ pub struct PageNumbers {
     pub size: f32,
 }
 
+/// Text at the top and bottom of pages: left, centre and right of each.
+/// `{page}` and `{pages}` become the page number and the page count (the
+/// app fills in the file name and the date before sending it).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HeaderFooter {
+    #[serde(default)]
+    pub top: [String; 3],
+    #[serde(default)]
+    pub bottom: [String; 3],
+    #[serde(default = "default_header_size")]
+    pub size: f32,
+    /// Leave the first page (a cover) plain.
+    #[serde(default)]
+    pub skip_first: bool,
+}
+
+fn default_header_size() -> f32 {
+    9.0
+}
+
 fn default_mark_size() -> f32 {
     60.0
 }
@@ -227,6 +247,65 @@ pub fn page_numbers(input: &Path, opts: &PageNumbers, staging: &Path) -> Result<
                 dir: (1.0, 0.0),
             }],
         );
+    }
+    stamp(input, &stamps, staging)
+}
+
+/// Adds a header and footer to every page (but the first, if asked).
+pub fn header_footer(input: &Path, opts: &HeaderFooter, staging: &Path) -> Result<VerifiedOutput> {
+    if !(5.0..=24.0).contains(&opts.size) {
+        return Err(Error::Invalid("header and footer size must be between 5 and 24".into()));
+    }
+    if opts.top.iter().chain(&opts.bottom).all(|t| t.trim().is_empty()) {
+        return Err(Error::Invalid("type something for the header or the footer".into()));
+    }
+    let doc = Document::open(input)?;
+    let count = doc.page_count()? as usize;
+    let first = usize::from(opts.skip_first);
+    if first >= count {
+        return Err(Error::Invalid("there is no page left to stamp".into()));
+    }
+    let font = Font::new("Helvetica")?;
+    let mut stamps = BTreeMap::new();
+    for p in first..count {
+        let b = doc.load_page(p as i32)?.bounds()?;
+        let mut list = Vec::new();
+        for (row, texts) in [(0, &opts.top), (1, &opts.bottom)] {
+            for (col, text) in texts.iter().enumerate() {
+                let label = text.replace("{pages}", &count.to_string()).replace("{page}", &(p + 1).to_string());
+                let label = label.split_whitespace().collect::<Vec<_>>().join(" ");
+                if label.is_empty() {
+                    continue;
+                }
+                // A long text gets smaller rather than running off the page
+                // (a third of the width each when all three are used).
+                let room = (b.x1 - b.x0 - 2.0 * EDGE) / if texts.iter().filter(|t| !t.trim().is_empty()).count() > 1 { 3.1 } else { 1.0 };
+                let mut size = opts.size;
+                let mut tw = text_width(&label, size, &font)?;
+                if tw > room {
+                    size = (size * room / tw).max(4.0);
+                    tw = text_width(&label, size, &font)?;
+                }
+                let x = match col {
+                    0 => b.x0 + EDGE,
+                    1 => (b.x0 + b.x1 - tw) / 2.0,
+                    _ => b.x1 - EDGE - tw,
+                };
+                let y = if row == 0 { b.y0 + EDGE * 0.8 + size * 0.75 } else { b.y1 - EDGE * 0.8 };
+                list.push(Stamp {
+                    text: label,
+                    font: "Helvetica",
+                    size,
+                    color: [0.25, 0.25, 0.25],
+                    opacity: None,
+                    origin: (x, y),
+                    dir: (1.0, 0.0),
+                });
+            }
+        }
+        if !list.is_empty() {
+            stamps.insert(p, list);
+        }
     }
     stamp(input, &stamps, staging)
 }

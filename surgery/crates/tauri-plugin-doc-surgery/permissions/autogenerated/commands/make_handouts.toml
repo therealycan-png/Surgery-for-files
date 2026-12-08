@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-make-handouts"
+description = "Enables the make_handouts command without any pre-configured scope."
+commands.allow = ["make_handouts"]
+
+[[permission]]
+identifier = "deny-make-handouts"
+description = "Denies the make_handouts command without any pre-configured scope."
+commands.deny = ["make_handouts"]

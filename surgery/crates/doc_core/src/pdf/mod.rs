@@ -16,6 +16,7 @@ use crate::error::{Error, Result};
 use crate::safe_save::{write_verified, VerifiedOutput};
 
 pub mod export;
+pub mod handout;
 pub mod markup;
 pub mod ocr;
 pub mod pages;

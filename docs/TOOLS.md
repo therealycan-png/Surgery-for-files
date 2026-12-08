@@ -27,6 +27,7 @@ mindmap
     Optimize
       Compress 🆕
         PDF: Light / Recommended / Strong
+      Why is it big 🆕 1.5.1
         Word and PowerPoint: pictures inside
         JPG and PNG pictures
       Repair PDF 🆕
@@ -51,6 +52,7 @@ mindmap
       Sign 🆕
       Watermark 🆕
       Page numbers 🆕
+      Header & footer 🆕 1.5.1
       Crop 🆕
         Find the empty edges by itself 🆕 1.5.0
       Find, highlight, redact every hit 🆕 1.5.0
@@ -58,6 +60,7 @@ mindmap
       Protect with password 🆕
       Unlock 🆕
       Redact ✅
+      Remove hidden info 🆕 1.5.1
     Word and PowerPoint
       Edit any text, find and replace, templates ✅
       Slides, notes, pictures, table rows ✅
@@ -65,7 +68,9 @@ mindmap
     Batch
       One change on many files ✅
       Compress, watermark, page numbers 🆕
-    Share
+    Study and share
+      Handouts 🆕 1.5.1
+        1, 2, 3, 4, 6 or 9 a sheet, lines for notes with 1 to 3
       Send to Claude or Gemini 🆕
         Batches of 20 (Claude) or 10 (Gemini), a message per batch
         Ask: summary, study guide, flashcards, quiz, mind map
@@ -298,7 +303,34 @@ Adobe Acrobat for Android (Student Spaces study tools). Built in 1.5.0:
   (Acrobat's study tools, done by the chat the user already has). The
   message is also put on the clipboard, and Save copies it too.
 
-Planned next (chosen by the user): handouts (2 to 6 slides per sheet,
-note lines), header & footer, remove hidden info, why is it big, scan
-with the camera, compare versions. Not chosen: read aloud.
+Built in 1.5.1:
+
+- **Handouts** (`pdf::handout`): 1, 2, 3, 4, 6 or 9 slides or pages a
+  sheet on A4 or Letter, upright or sideways (whichever makes them
+  bigger). With 1 to 3 a sheet there can be lines for notes: under a
+  single slide, beside each slide otherwise (Acrobat and PowerPoint's
+  handout layouts). The slides are drawn as they are, so text stays text;
+  the check counts the sheets and that each sheet still has its slides'
+  words. Word and PowerPoint go through the helper first. Opens as a new
+  PDF.
+- **Header & footer** (`pdf::stamp::header_footer`): left, middle and
+  right text at the top and bottom, with File name, Date, Page and Pages
+  to tap in; the first page can stay plain. Long text gets smaller rather
+  than run off the page. Same checked stamping as page numbers (JellyKit's
+  "add header & footer").
+- **Remove hidden info** (`hidden`): lists and takes out what nobody sees
+  on the page. PDF: the details (author, made with, dates, title...), XMP,
+  editing-app data, attached files and scripts. Word and PowerPoint:
+  author, last saved by, dates, times saved, company, manager, template,
+  editing time and custom details. Pages, text and pictures stay the same,
+  and the check reads the result again to make sure nothing is left
+  (Acrobat's "remove hidden information", JellyKit's "metadata scrubber").
+- **Why is it big** (`compress::size_report`): the size split into
+  pictures, video and sound, fonts, attached files and the rest, a bar and
+  the biggest things inside with the page or slide each one is on (tap to
+  open a PDF page), plus what to do: Compress, or Remove hidden info for
+  attached files.
+
+Planned next (chosen by the user): scan with the camera, compare
+versions. Not chosen: read aloud.
 

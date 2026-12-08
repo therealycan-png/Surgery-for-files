@@ -260,3 +260,6 @@ patches and copies our code in. The submodule itself stays clean.
   or Odd / Even; Find, highlight, redact; Front & back scans; auto-crop;
   Send to Claude or Gemini with batch messages and a study ask. Details in
   docs/TOOLS.md.
+- **1.5.1**: Handouts (1 to 9 a sheet, note lines), Header & footer,
+  Remove hidden info (PDF, Word, PowerPoint), Why is it big. Details in
+  docs/TOOLS.md.

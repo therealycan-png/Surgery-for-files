@@ -22,7 +22,7 @@ function sampleTexts(label: string): TL[] {
     line("Total: 1,234 units", 49, 132, { size: 12, color: [0, 0, 0], family: "sans", bold: true, italic: false }),
   ];
 }
-interface Doc { id: string; name: string; kind: "pdf" | "docx" | "pptx"; versions: Page[][]; current: number; stamp: number }
+interface Doc { id: string; name: string; kind: "pdf" | "docx" | "pptx"; versions: Page[][]; current: number; stamp: number; hiddenGone?: boolean }
 interface OItem { id: string; kind: string; text: string; slide: number | null; cell: [number, number, number] | null }
 const office = new Map<string, { items: OItem[]; notes: string[] }>();
 
@@ -230,6 +230,31 @@ export function installDevMock() {
           .filter((h: any) => h.count > 0)
           .map((h: any) => ({ page: h.page, rects: Array.from({ length: h.count }, (_, k) => [72, 90 + k * 20, 160, 106 + k * 20]) }));
       }
+      case "plugin:doc-surgery|hidden_info":
+        return find(args.id).hiddenGone ? [] : [
+          { label: "Author", value: "Sam Example" },
+          { label: "Made with", value: "Microsoft PowerPoint" },
+          { label: "Last changed", value: "2024-01-31 12:05" },
+          { label: "Company", value: "Example School" },
+          { label: "Attached files", value: "2 files" },
+        ];
+      case "plugin:doc-surgery|size_report":
+        return {
+          contents: { total: 24.6 * (1 << 20), pictures: 17.2 * (1 << 20), media: 0, fonts: 1.9 * (1 << 20), attachments: 3.1 * (1 << 20), other: 2.4 * (1 << 20) },
+          largest: [
+            { kind: "picture", label: "4032 × 3024 picture", size: 6.1 * (1 << 20), pages: [3] },
+            { kind: "attached file", label: "Attached file", size: 3.1 * (1 << 20), pages: [] },
+            { kind: "picture", label: "3000 × 2000 picture", size: 2.8 * (1 << 20), pages: [5, 6] },
+            { kind: "picture", label: "1920 × 1080 picture", size: 900 * 1024, pages: [1, 2, 3, 4, 5, 6] },
+            { kind: "font", label: "Font", size: 640 * 1024, pages: [] },
+          ],
+        };
+      case "plugin:doc-surgery|make_handouts": {
+        const d = find(args.id);
+        const n = Math.ceil(d.versions[d.current].length / args.options.per_sheet);
+        (window as any).__lastHandouts = args.options;
+        return info(newDoc(d.name.replace(/\.[^.]+$/, "") + " handouts.pdf", n));
+      }
       case "plugin:doc-surgery|copy_for_claude":
         return 48211;
       case "plugin:doc-surgery|compress_pictures":
@@ -322,6 +347,8 @@ export function installDevMock() {
             break;
           }
           case "crop": push(d, pages); break;
+          case "header_footer": push(d, pages); (window as any).__lastHeaderFooter = e; message = null; break;
+          case "remove_hidden": push(d, pages); d.hiddenGone = true; message = "Took out 5 hidden details. The pages are unchanged."; break;
           case "auto_crop": push(d, pages); message = `Cropped the empty edges of ${e.pages.length || pages.length} pages.`; break;
           case "interleave": {
             const backs = [...find(e.backs).versions[find(e.backs).current]];

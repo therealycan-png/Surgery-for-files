@@ -389,3 +389,55 @@
 .ds-pickpages input { flex: 1 1 100px; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--ds-line); border-radius: 10px; background: var(--ds-bg); color: var(--ds-fg); font: inherit; }
 .ds-pickpages .ds-error-text { flex-basis: 100%; }
 .ds-slides .ds-pickpages { margin: -4px 0 10px; border: 1px solid var(--ds-line); border-radius: 10px; }
+
+/* Header & footer */
+.ds-hf-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; border: 0; margin: 0; padding: 0; }
+.ds-hf-row legend { font-weight: 600; margin-bottom: 4px; }
+.ds-hf-row input { min-width: 0; min-height: 48px; padding: 0 10px; border: 1px solid var(--ds-line); border-radius: 10px; background: var(--ds-bg); color: var(--ds-fg); font: inherit; user-select: text; }
+.ds-hf-row input.ds-hf-on { border-color: var(--ds-accent); box-shadow: 0 0 0 1px var(--ds-accent); }
+.ds-hf-tokens { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ds-hf-tokens .ds-small { margin: 0 4px 0 0; }
+.ds-chip { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--ds-line); background: var(--ds-surface); color: var(--ds-fg); font: inherit; }
+.ds-chip:active { background: var(--ds-bg); }
+.ds-hf-preview { position: relative; align-self: center; width: min(100%, 300px); aspect-ratio: 210 / 297; border: 1px solid var(--ds-line); border-radius: 6px; background: #fff; color: #404040; }
+.ds-hf-line { position: absolute; left: 8%; right: 8%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; font-size: 9px; line-height: 1.2; }
+.ds-hf-line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-hf-line span:nth-child(2) { text-align: center; }
+.ds-hf-line span:nth-child(3) { text-align: right; }
+.ds-hf-top { top: 3.5%; }
+.ds-hf-bottom { bottom: 3.5%; }
+.ds-hf-page { position: absolute; inset: 40% 0 auto; text-align: center; color: #a0a0a0; font-size: 0.85rem; }
+
+/* Remove hidden info */
+.ds-hidden-list { margin: 0; border: 1px solid var(--ds-line); border-radius: 10px; overflow: hidden; }
+.ds-hidden-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-top: 1px solid var(--ds-line); }
+.ds-hidden-list > div:first-child { border-top: 0; }
+.ds-hidden-list dt { color: var(--ds-muted); flex: none; }
+.ds-hidden-list dd { margin: 0; text-align: right; overflow-wrap: anywhere; user-select: text; }
+
+/* Why is it big */
+.ds-size-bar { display: flex; height: 18px; border-radius: 9px; overflow: hidden; background: var(--ds-line); gap: 2px; }
+.ds-size-bar span { min-width: 3px; flex-basis: 0; }
+.ds-size-pictures { background: #2a8a95; }
+.ds-size-media { background: #c0642a; }
+.ds-size-fonts { background: #7a5bb5; }
+.ds-size-attachments { background: #b8943a; }
+.ds-size-other { background: #8a979f; }
+.ds-size-legend, .ds-size-items { list-style: none; margin: 0; padding: 0; }
+.ds-size-legend li { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.ds-size-legend i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.ds-size-legend b, .ds-size-items b { margin-left: auto; font-weight: 600; }
+.ds-size-legend small { width: 3.2em; text-align: right; color: var(--ds-muted); }
+.ds-size-h { margin: 6px 0 0; font-size: 1rem; }
+.ds-size-items li { display: flex; align-items: center; gap: 10px; min-height: var(--ds-tap); border-top: 1px solid var(--ds-line); }
+.ds-size-items li:first-child { border-top: 0; }
+.ds-size-items span, .ds-size-items .ds-link { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-link { min-height: var(--ds-tap); padding: 0; border: 0; background: none; color: var(--ds-accent); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Handouts */
+.ds-handout-preview { align-self: center; }
+.ds-handout-svg { display: block; width: 150px; height: auto; }
+.ds-hs-sheet { fill: #fff; stroke: var(--ds-line); stroke-width: 1; }
+.ds-hs-slide { fill: #d6e6e8; stroke: #8aa; stroke-width: 0.4; }
+.ds-hs-line { stroke: #b5b5b5; stroke-width: 0.4; }
+.ds-check.ds-disabled { color: var(--ds-muted); }

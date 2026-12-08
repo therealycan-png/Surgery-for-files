@@ -58,6 +58,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             render_page,
             pdf_text_lines,
             search_pdf,
+            hidden_info,
+            size_report,
             apply_edit,
             split_document,
             undo,
@@ -74,6 +76,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             office::export_office_pdf,
             office::office_to_pdf_document,
             office::pdf_to_word,
+            office::make_handouts,
             office::preview_line_at,
             helper::helper_status,
             helper::helper_start,
@@ -228,6 +231,29 @@ async fn search_pdf<R: Runtime>(app: AppHandle<R>, id: String, needle: String) -
             ws.current_path(&id).map_err(msg)?
         };
         doc_core::pdf::search(&path, &needle).map_err(msg)
+    })
+    .await
+}
+
+/// Details a file carries that nobody sees on the page (author, company,
+/// attached files, scripts).
+#[tauri::command]
+async fn hidden_info<R: Runtime>(app: AppHandle<R>, id: String) -> Result<Vec<doc_core::hidden::Detail>, String> {
+    blocking(move || {
+        let state = app.state::<Shared<R>>();
+        let path = lock(&state)?.current_path(&id).map_err(msg)?;
+        doc_core::hidden::find(&path).map_err(msg)
+    })
+    .await
+}
+
+/// Where a file's size is: totals by kind and the biggest items.
+#[tauri::command]
+async fn size_report<R: Runtime>(app: AppHandle<R>, id: String) -> Result<doc_core::compress::SizeReport, String> {
+    blocking(move || {
+        let state = app.state::<Shared<R>>();
+        let path = lock(&state)?.current_path(&id).map_err(msg)?;
+        doc_core::compress::size_report(&path).map_err(msg)
     })
     .await
 }

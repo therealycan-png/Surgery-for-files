@@ -465,6 +465,8 @@ const EDIT_LABEL: Record<string, string> = {
   compress: "Compressing… big files take a moment",
   watermark: "Adding the watermark…",
   page_numbers: "Numbering pages…",
+  header_footer: "Adding the header and footer…",
+  remove_hidden: "Taking out hidden details…",
   crop: "Cropping…",
   insert_blank: "Adding a blank page…",
   repair: "Rebuilding the file…",

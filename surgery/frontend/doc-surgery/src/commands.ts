@@ -104,6 +104,8 @@ export type Edit =
   | { op: "page_numbers"; style: NumberStyle; position: Position; start: number; skip_first: boolean; size: number }
   | { op: "crop"; margins: { top: number; right: number; bottom: number; left: number }; pages: number[] }
   | { op: "auto_crop"; pages: number[] }
+  | { op: "header_footer"; top: [string, string, string]; bottom: [string, string, string]; size: number; skip_first: boolean }
+  | { op: "remove_hidden" }
   | { op: "interleave"; backs: string; backs_reversed: boolean }
   | { op: "insert_blank"; at: number }
   | { op: "repair" }
@@ -305,6 +307,18 @@ export const shareForClaude = (token: string, only?: string[], target?: AiTarget
   invoke<boolean>(cmd("share_for_claude"), { token, only: only ?? null, target: target ?? null, ask: ask || null });
 /** A place a word was found: the page and a box per hit (page points). */
 export interface Hit { page: number; rects: [number, number, number, number][] }
+/** A detail a file carries that nobody sees on the page. */
+export interface HiddenDetail { label: string; value: string }
+export const hiddenInfo = (id: string) => invoke<HiddenDetail[]>(cmd("hidden_info"), { id });
+/** Where a file's size is (bytes as stored). */
+export interface SizeReport {
+  contents: { total: number; pictures: number; media: number; fonts: number; attachments: number; other: number };
+  largest: { kind: "picture" | "video and sound" | "font" | "attached file"; label: string; size: number; pages: number[] }[];
+}
+export const sizeReport = (id: string) => invoke<SizeReport>(cmd("size_report"), { id });
+export interface HandoutOptions { per_sheet: 1 | 2 | 3 | 4 | 6 | 9; lines: boolean; paper: "a4" | "letter"; frame: boolean }
+/** Slides or pages several to a sheet, as a new PDF document. */
+export const makeHandouts = (id: string, options: HandoutOptions) => invoke<DocInfo>(cmd("make_handouts"), { id, options });
 export const searchPdf = (id: string, needle: string) => invoke<Hit[]>(cmd("search_pdf"), { id, needle });
 export const saveForClaude = (token: string, folder: string, choose: boolean, only?: string[]) =>
   invoke<SavedFolder>(cmd("save_for_claude"), { token, folder, choose, only: only ?? null });

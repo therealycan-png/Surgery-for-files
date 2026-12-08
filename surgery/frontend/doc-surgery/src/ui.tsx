@@ -48,6 +48,10 @@ const PATHS: Record<string, string> = {
   lock: "M6 11h12v10H6z M9 11V7a3 3 0 0 1 6 0v4",
   unlock: "M6 11h12v10H6z M9 11V7a3 3 0 0 1 5.8-1",
   send: "M4 12 20 4l-6 16-3-7z M11 13l9-9",
+  handout: "M5 3h14v18H5z M8 6h4v3H8z M8 12h4v3H8z M14 7h3 M14 13h3",
+  headfoot: "M5 3h14v18H5z M8 6.5h8 M8 17.5h8",
+  eyeoff: "M3 3l18 18 M10.6 6.1A9.5 9.5 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-2.6 3.2 M6.6 6.6C4.3 8.2 3 12 3 12s4 6 9 6a8.6 8.6 0 0 0 4.4-1.2 M9.9 9.9a3 3 0 0 0 4.2 4.2",
+  bars: "M4 20V10 M10 20V4 M16 20v-7 M22 20H2",
 };
 
 export function Icon({ name }: { name: keyof typeof PATHS | string }) {

@@ -68,6 +68,8 @@ pub enum Edit {
     /// See-through text across the pages.
     Watermark(pdf::stamp::Watermark),
     PageNumbers(pdf::stamp::PageNumbers),
+    /// Text at the top and bottom of every page.
+    HeaderFooter(pdf::stamp::HeaderFooter),
     /// Hide the edges of pages (nothing is deleted).
     Crop {
         margins: pdf::pages::Margins,
@@ -75,6 +77,9 @@ pub enum Edit {
         #[serde(default)]
         pages: Vec<usize>,
     },
+    /// Take out the author, company, attached files, scripts and other
+    /// details nobody sees on the page.
+    RemoveHidden,
     /// Cut the empty white edges off pages, each page by its own amount.
     /// Empty `pages` means every page.
     AutoCrop {
@@ -350,7 +355,7 @@ impl Workspace {
                 ))
             }
             (DocKind::Docx | DocKind::Pptx, e)
-                if !matches!(e, Edit::Office { .. } | Edit::Compress { .. }) =>
+                if !matches!(e, Edit::Office { .. } | Edit::Compress { .. } | Edit::RemoveHidden) =>
             {
                 return Err(Error::Invalid("that tool works on PDFs".into()))
             }
@@ -625,9 +630,14 @@ pub fn run(job: &Job, edit: &Edit) -> Result<(Option<VerifiedOutput>, Option<Str
         Edit::Compress { level, target_mb } => compress_edit(input, *level, *target_mb, staging)?,
         Edit::Watermark(mark) => (Some(pdf::stamp::watermark(input, mark, staging)?), None),
         Edit::PageNumbers(opts) => (Some(pdf::stamp::page_numbers(input, opts, staging)?), None),
+        Edit::HeaderFooter(opts) => (Some(pdf::stamp::header_footer(input, opts, staging)?), None),
         Edit::Crop { margins, pages } => {
             (Some(pdf::pages::crop(input, *margins, pages, staging)?), None)
         }
+        Edit::RemoveHidden => match crate::hidden::remove(input, staging)? {
+            Some((out, n)) => (Some(out), Some(format!("Took out {n} hidden detail{}. The pages are unchanged.", if n == 1 { "" } else { "s" }))),
+            None => (None, Some("This file has no hidden details to take out.".into())),
+        },
         Edit::AutoCrop { pages } => match pdf::pages::auto_crop(input, pages, staging)? {
             Some((out, n)) => (Some(out), Some(format!("Cropped the empty edges of {n} page{}.", if n == 1 { "" } else { "s" }))),
             None => (None, Some("No page has empty edges to cut.".into())),

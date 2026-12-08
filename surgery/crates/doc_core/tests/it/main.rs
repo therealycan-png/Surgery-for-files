@@ -21,3 +21,5 @@ mod compress_more;
 mod claude_pack;
 mod ink;
 mod page_finders;
+mod handouts;
+mod hidden_info;

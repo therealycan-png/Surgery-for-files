@@ -130,6 +130,25 @@ pub async fn pdf_to_word<R: Runtime>(app: AppHandle<R>, id: String) -> Result<Do
     .await
 }
 
+/// Prints slides or pages several to a sheet, with lines for notes, as a
+/// new PDF document. Word and PowerPoint go through the helper first.
+#[tauri::command]
+pub async fn make_handouts<R: Runtime>(app: AppHandle<R>, id: String, options: doc_core::pdf::handout::Handout) -> Result<DocInfo, String> {
+    blocking(move || {
+        let pdf = ensure_preview(&app, &id)?;
+        let state = app.state::<Shared<R>>();
+        let (name, staging) = {
+            let ws = lock(&state)?;
+            (ws.name(&id).map_err(msg)?, ws.staging_dir())
+        };
+        let out = doc_core::pdf::handout::make(&pdf, &options, &staging).map_err(msg)?;
+        let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s);
+        let doc = lock(&state)?.add_converted(&format!("{stem} handouts.pdf"), DocKind::Pdf, out).map_err(msg);
+        doc
+    })
+    .await
+}
+
 fn ensure_preview<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<std::path::PathBuf, String> {
     let state = app.state::<Shared<R>>();
     let (path, preview, kind) = {

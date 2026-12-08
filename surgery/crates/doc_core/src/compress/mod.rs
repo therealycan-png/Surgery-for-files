@@ -38,7 +38,7 @@ use crate::error::{Error, Result};
 use crate::pdf::picture::jpeg_orientation;
 use crate::safe_save::{write_verified, VerifiedOutput};
 
-pub use contents::{contents, Contents};
+pub use contents::{contents, size_report, BigItem, Contents, SizeReport};
 pub use office::office;
 pub use pdf::pdf;
 pub(crate) use pdf::{filter_names, is_name};

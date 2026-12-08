@@ -14,12 +14,12 @@ import { Button, Dialog, Icon } from "./ui";
 
 export type ToolId =
   | "merge" | "split" | "organize" | "blank" | "duplicate" | "stitch" | "interleave" | "find"
-  | "compress" | "compress-pictures" | "repair" | "ocr"
+  | "compress" | "size" | "compress-pictures" | "repair" | "ocr"
   | "office-to-pdf" | "any-to-pdf"
   | "pdf-to-word" | "pdf-to-pictures" | "extract-pictures" | "pdf-to-text" | "office-to-pictures"
-  | "edit-text" | "sign" | "watermark" | "numbers" | "crop"
-  | "protect" | "unlock" | "redact"
-  | "batch" | "claude";
+  | "edit-text" | "sign" | "watermark" | "numbers" | "header-footer" | "crop"
+  | "protect" | "unlock" | "redact" | "hidden"
+  | "batch" | "claude" | "handouts";
 
 /** What a tool works on: an open PDF, any open document, a Word or
  *  PowerPoint file, or nothing (it picks its own files). */
@@ -50,6 +50,7 @@ export const CATEGORIES: { name: string; tools: ToolDef[] }[] = [
     name: "Optimize",
     tools: [
       { id: "compress", label: "Compress", desc: "PDF, Word or PowerPoint: smaller file", icon: "shrink", needs: "doc" },
+      { id: "size", label: "Why is it big", desc: "What takes the space, and on which page", icon: "bars", needs: "doc" },
       { id: "compress-pictures", label: "Compress pictures", desc: "JPG and PNG files, one or many", icon: "image", needs: "none" },
       { id: "repair", label: "Repair PDF", desc: "Rebuild a damaged PDF", icon: "wrench", needs: "pdf" },
       { id: "ocr", label: "Make searchable", desc: "Read scanned pages (OCR)", icon: "scan", needs: "pdf" },
@@ -85,6 +86,7 @@ export const CATEGORIES: { name: string; tools: ToolDef[] }[] = [
       { id: "sign", label: "Sign", desc: "Draw your signature once, place it", icon: "sign", needs: "pdf" },
       { id: "watermark", label: "Watermark", desc: "See-through text across pages", icon: "stamp", needs: "pdf" },
       { id: "numbers", label: "Page numbers", desc: "1, Page 1, 1 of 12…", icon: "hash", needs: "pdf" },
+      { id: "header-footer", label: "Header & footer", desc: "Name, date and page at the top or bottom", icon: "headfoot", needs: "pdf" },
       { id: "crop", label: "Crop", desc: "Trim the page edges", icon: "crop", needs: "pdf" },
     ],
   },
@@ -94,12 +96,14 @@ export const CATEGORIES: { name: string; tools: ToolDef[] }[] = [
       { id: "protect", label: "Protect", desc: "Save a copy that needs a password", icon: "lock", needs: "pdf" },
       { id: "unlock", label: "Unlock", desc: "Open a locked PDF with its password", icon: "unlock", needs: "none" },
       { id: "redact", label: "Redact", desc: "Black out private details for good", icon: "redact", needs: "pdf" },
+      { id: "hidden", label: "Remove hidden info", desc: "Author, company, attached files, scripts", icon: "eyeoff", needs: "doc" },
     ],
   },
   {
-    name: "Share",
+    name: "Study & share",
     tools: [
       { id: "claude", label: "Send to Claude or Gemini", desc: "Photos and text in batches, with a study ask", icon: "send", needs: "doc" },
+      { id: "handouts", label: "Handouts", desc: "Slides 1 to 9 a sheet, with lines for notes", icon: "handout", needs: "doc" },
     ],
   },
   {
@@ -240,6 +244,10 @@ export function ToolDialog(props: ToolContext & { tool: ToolId }) {
       case "sign": return <SignTool {...props} />;
       case "claude": return <ClaudeTool {...props} />;
       case "office-to-pictures": return <OfficePicturesTool {...props} />;
+      case "header-footer": return <HeaderFooterTool {...props} />;
+      case "hidden": return <HiddenTool {...props} />;
+      case "size": return <SizeTool {...props} />;
+      case "handouts": return <HandoutsTool {...props} />;
       default: return null;
     }
   })();
@@ -513,6 +521,301 @@ function NumbersTool(ctx: ToolContext) {
       </div>
       <label className="ds-check"><input type="checkbox" checked={skipFirst} onChange={(e) => setSkipFirst(e.target.checked)} />No number on the first page (a cover)</label>
     </Frame>
+  );
+}
+
+type Three = [string, string, string];
+const HF_KEY = "ds-header-footer";
+const TOKENS = [
+  { token: "{file}", label: "File name" },
+  { token: "{date}", label: "Date" },
+  { token: "{page}", label: "Page" },
+  { token: "{pages}", label: "Pages" },
+];
+
+/** Fills the tokens the app knows ({file}, {date}); the engine fills the
+ *  page ones. `page` and `pages` are only for the preview. */
+function fillTokens(text: string, file: string, page?: number, pages?: number): string {
+  let t = text.replaceAll("{file}", file).replaceAll("{date}", new Date().toLocaleDateString());
+  if (page !== undefined) t = t.replaceAll("{pages}", String(pages)).replaceAll("{page}", String(page));
+  return t;
+}
+
+function HeaderFooterTool(ctx: ToolContext) {
+  const saved = (() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(HF_KEY) ?? "null");
+      if (v && Array.isArray(v.top) && Array.isArray(v.bottom)) return v as { top: Three; bottom: Three; size: number };
+    } catch { /* first time */ }
+    return null;
+  })();
+  const [top, setTop] = useState<Three>(saved?.top ?? ["", "", ""]);
+  const [bottom, setBottom] = useState<Three>(saved?.bottom ?? ["{file}", "", "Page {page} of {pages}"]);
+  const [size, setSize] = useState(saved?.size ?? 9);
+  const [skipFirst, setSkipFirst] = useState(false);
+  const [focus, setFocus] = useState<{ row: 0 | 1; col: number }>({ row: 1, col: 2 });
+  const refs = useRef<(HTMLInputElement | null)[]>([]);
+  const file = ctx.doc.name.replace(/\.[^.]+$/, "");
+  const empty = [...top, ...bottom].every((t) => !t.trim());
+  const set = (row: 0 | 1, col: number, v: string) => {
+    const next = [...(row ? bottom : top)] as Three;
+    next[col] = v;
+    (row ? setBottom : setTop)(next);
+  };
+  const insert = (token: string) => {
+    const { row, col } = focus;
+    const el = refs.current[row * 3 + col];
+    const cur = (row ? bottom : top)[col];
+    const at = el?.selectionStart ?? cur.length;
+    const spaced = (at > 0 && !/\s$/.test(cur.slice(0, at)) ? " " : "") + token;
+    set(row, col, cur.slice(0, at) + spaced + cur.slice(at));
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(at + spaced.length, at + spaced.length);
+    });
+  };
+  const pages = ctx.doc.pages;
+  const shown = skipFirst && pages > 1 ? 2 : 1;
+  const row = (r: 0 | 1, name: string) => (
+    <fieldset className="ds-hf-row">
+      <legend>{name}</legend>
+      {(["Left", "Middle", "Right"] as const).map((side, c) => (
+        <input key={side} ref={(el) => { refs.current[r * 3 + c] = el; }} value={(r ? bottom : top)[c]} placeholder={side}
+          aria-label={`${name} ${side.toLowerCase()}`} className={focus.row === r && focus.col === c ? "ds-hf-on" : ""}
+          onFocus={() => setFocus({ row: r, col: c })} onChange={(e) => set(r, c, e.target.value)} />
+      ))}
+    </fieldset>
+  );
+  return (
+    <Frame ctx={ctx} title="Header & footer" action="Add" ok={!empty}
+      onRun={() => {
+        try { localStorage.setItem(HF_KEY, JSON.stringify({ top, bottom, size })); } catch { /* not kept */ }
+        const fill = (t: Three) => t.map((x) => fillTokens(x, file)) as Three;
+        return ctx.edit({ op: "header_footer", top: fill(top), bottom: fill(bottom), size, skip_first: skipFirst }, "Header and footer added.");
+      }}>
+      {row(0, "Top")}
+      {row(1, "Bottom")}
+      <div className="ds-hf-tokens">
+        <span className="ds-small">Add to the box you are in:</span>
+        {TOKENS.map((t) => <button key={t.token} type="button" className="ds-chip" onClick={() => insert(t.token)}>{t.label}</button>)}
+      </div>
+      <div className="ds-hf-preview" aria-label={`Page ${shown} preview`}>
+        {[top, bottom].map((texts, r) => (
+          <div key={r} className={`ds-hf-line ds-hf-${r ? "bottom" : "top"}`}>
+            {texts.map((t, c) => <span key={c}>{fillTokens(t, file, shown, pages)}</span>)}
+          </div>
+        ))}
+        <span className="ds-hf-page">Page {shown}</span>
+      </div>
+      <div className="ds-row">
+        <label className="ds-field"><span>Size</span>
+          <select value={size} onChange={(e) => setSize(Number(e.target.value))}>
+            <option value={8}>Small</option><option value={9}>Normal</option><option value={11}>Large</option>
+          </select>
+        </label>
+      </div>
+      <label className="ds-check"><input type="checkbox" checked={skipFirst} onChange={(e) => setSkipFirst(e.target.checked)} />Leave the first page plain (a cover)</label>
+    </Frame>
+  );
+}
+
+function HiddenTool(ctx: ToolContext) {
+  const [found, setFound] = useState<api.HiddenDetail[] | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    api.hiddenInfo(ctx.doc.id).then(setFound, (e) => setFailed(String(e)));
+  }, [ctx.doc.id]);
+  if (failed || (found && !found.length)) {
+    return (
+      <Dialog title="Remove hidden info" onClose={ctx.onClose} actions={<Button label="Close" tone="primary" onClick={ctx.onClose} />}>
+        <div className="ds-tool-body">
+          <p>{failed ?? "Nothing hidden here: no author, company, attached files or scripts. It is ready to send."}</p>
+        </div>
+      </Dialog>
+    );
+  }
+  return (
+    <Frame ctx={ctx} title="Remove hidden info" action="Remove all" ok={!!found?.length}
+      onRun={() => ctx.edit({ op: "remove_hidden" })}>
+      {!found ? <p className="ds-small">Looking…</p> : (
+        <>
+          <p className="ds-small">This file carries details nobody sees on the {ctx.doc.kind === "pptx" ? "slides" : "pages"}. Anyone you send it to can read them.</p>
+          <dl className="ds-hidden-list">
+            {found.map((d, i) => (
+              <div key={i}><dt>{d.label}</dt><dd>{d.value}</dd></div>
+            ))}
+          </dl>
+          <p className="ds-small">Remove all takes them out. The {ctx.doc.kind === "pdf" ? "pages, text and pictures" : "text, pictures and layout"} stay exactly the same, and Undo brings them back.</p>
+        </>
+      )}
+    </Frame>
+  );
+}
+
+const SIZE_PARTS = [
+  { key: "pictures", label: "Pictures" },
+  { key: "media", label: "Video and sound" },
+  { key: "fonts", label: "Fonts" },
+  { key: "attachments", label: "Attached files" },
+  { key: "other", label: "Text, pages and the rest" },
+] as const;
+
+function SizeTool(ctx: ToolContext) {
+  const [report, setReport] = useState<api.SizeReport | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    api.sizeReport(ctx.doc.id).then(setReport, (e) => setFailed(String(e)));
+  }, [ctx.doc.id]);
+  const unit = ctx.doc.kind === "pptx" ? "slide" : "page";
+  const c = report?.contents;
+  const total = Math.max(1, c?.total ?? 1);
+  const parts = c ? SIZE_PARTS.map((p) => ({ ...p, bytes: c[p.key] })).filter((p) => p.bytes > 0).sort((a, b) => b.bytes - a.bytes) : [];
+  const top = parts[0];
+  const advice = !c || !top ? null
+    : top.key === "pictures" ? "Most of it is pictures. Compress makes them smaller and keeps them sharp on screen."
+    : top.key === "media" ? "Most of it is video or sound. That can't be made smaller here; take the videos out of the file or shorten them."
+    : top.key === "fonts" ? "Most of it is fonts, which the text needs to look right. Compress (Light) can still trim them a little."
+    : top.key === "attachments" ? `Most of it is files attached inside.${ctx.doc.kind === "pdf" ? " Remove hidden info takes them out." : ""}`
+    : "Most of it is the pages themselves. Compress (Light) tidies it without changing anything you see.";
+  const where = (pages: number[]) =>
+    !pages.length ? "" : pages.length === 1 ? `${unit} ${pages[0]}` : pages.length <= 4 ? `${unit}s ${pages.join(", ")}` : `${pages.length} ${unit}s`;
+  return (
+    <Dialog title="Why is it big" onClose={ctx.onClose}
+      actions={<>
+        <Button label="Close" onClick={ctx.onClose} />
+        {top?.key === "attachments" && ctx.doc.kind === "pdf"
+          ? <Button label="Remove hidden info" tone="primary" onClick={() => ctx.openTool("hidden")} />
+          : <Button label="Compress" tone="primary" icon="shrink" disabled={!c} onClick={() => ctx.openTool("compress")} />}
+      </>}>
+      <div className="ds-tool-body">
+        {failed ? <p className="ds-error-text">{failed}</p> : !c ? <p className="ds-small">Measuring…</p> : (
+          <>
+            <p className="ds-compress-now"><strong>{humanSize(c.total)}</strong> in all</p>
+            <div className="ds-size-bar" role="img" aria-label={parts.map((p) => `${p.label} ${humanSize(p.bytes)}`).join(", ")}>
+              {parts.map((p) => <span key={p.key} className={`ds-size-${p.key}`} style={{ flexGrow: p.bytes }} />)}
+            </div>
+            <ul className="ds-size-legend">
+              {parts.map((p) => (
+                <li key={p.key}><i className={`ds-size-${p.key}`} />{p.label}<b>{humanSize(p.bytes)}</b><small>{Math.round((p.bytes * 100) / total)}%</small></li>
+              ))}
+            </ul>
+            {advice && <p>{advice}</p>}
+            {!!report?.largest.length && (
+              <>
+                <h3 className="ds-size-h">Biggest things inside</h3>
+                <ul className="ds-size-items">
+                  {report.largest.map((it, i) => {
+                    const at = where(it.pages);
+                    const open = ctx.doc.kind === "pdf" && it.pages.length && ctx.openPage ? () => ctx.openPage!(it.pages[0] - 1) : undefined;
+                    return (
+                      <li key={i}>
+                        {open ? <button type="button" className="ds-link" onClick={open}>{it.label}{at && ` · ${at}`}</button>
+                          : <span>{it.label}{at && ` · ${at}`}</span>}
+                        <b>{humanSize(it.size)}</b>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+const HANDOUT_KEY = "ds-handouts";
+
+function HandoutsTool(ctx: ToolContext) {
+  const office = ctx.doc.kind !== "pdf";
+  const saved = (() => {
+    try { return JSON.parse(localStorage.getItem(HANDOUT_KEY) ?? "null") as api.HandoutOptions | null; } catch { return null; }
+  })();
+  const [per, setPer] = useState<api.HandoutOptions["per_sheet"]>(saved?.per_sheet ?? 3);
+  const [lines, setLines] = useState(saved?.lines ?? true);
+  const [paper, setPaper] = useState<api.HandoutOptions["paper"]>(saved?.paper ?? "a4");
+  const [frame, setFrame] = useState(saved?.frame ?? true);
+  const helper = useHelper();
+  const canLine = per <= 3;
+  const what = ctx.doc.kind === "pptx" ? "slides" : "pages";
+  const count = ctx.doc.pages || 0;
+  const sheets = count ? Math.ceil(count / per) : 0;
+  return (
+    <Frame ctx={ctx} title="Handouts" action="Make handouts" ok
+      onRun={async () => {
+        const options: api.HandoutOptions = { per_sheet: per, lines: lines && canLine, paper, frame };
+        try { localStorage.setItem(HANDOUT_KEY, JSON.stringify(options)); } catch { /* not kept */ }
+        if (office && !helper.status?.running && !(await ctx.run("Starting the helper (up to 40 s)…", helper.ensure))) return false;
+        const made = await ctx.run("Making the handouts…", () => api.makeHandouts(ctx.doc.id, options));
+        if (!made) return false;
+        ctx.addDocs([made]);
+        ctx.toast(`Opened ${made.name} (${made.pages} sheet${made.pages === 1 ? "" : "s"}). Save it to print or share.`);
+        return true;
+      }}>
+      <Choice label={`${what[0].toUpperCase()}${what.slice(1)} on each sheet`} value={per} onChange={setPer} options={[
+        { value: 1, label: "1", hint: "Big, with lines under it" },
+        { value: 2, label: "2" },
+        { value: 3, label: "3", hint: "Lines beside each one: the classic" },
+        { value: 4, label: "4" },
+        { value: 6, label: "6" },
+        { value: 9, label: "9", hint: "For a quick look over everything" },
+      ]} />
+      <div className="ds-handout-preview" aria-hidden="true">
+        <HandoutSketch per={per} lines={lines && canLine} />
+      </div>
+      <label className={`ds-check${canLine ? "" : " ds-disabled"}`}>
+        <input type="checkbox" checked={lines && canLine} disabled={!canLine} onChange={(e) => setLines(e.target.checked)} />
+        Lines for notes{canLine ? "" : " (with 1, 2 or 3 on a sheet)"}
+      </label>
+      <label className="ds-check"><input type="checkbox" checked={frame} onChange={(e) => setFrame(e.target.checked)} />Thin frame around each {what === "slides" ? "slide" : "page"}</label>
+      <Choice label="Paper" value={paper} onChange={setPaper} options={[
+        { value: "a4", label: "A4" },
+        { value: "letter", label: "Letter" },
+      ]} />
+      {count > 0 && <p className="ds-small">{count} {what} make {sheets} sheet{sheets === 1 ? "" : "s"}. The text stays text, so you can still search it. It opens as a new PDF; this file is not changed.</p>}
+      {office && helper.status !== null && !helper.status.running && (
+        <HelperCard helper={helper} reason={`The ${what} are drawn by the helper (LibreOffice in Termux). Make handouts starts it for you; the first time takes up to 40 seconds.`} />
+      )}
+    </Frame>
+  );
+}
+
+/** A small drawing of one sheet, to show the layout picked. */
+function HandoutSketch(props: { per: number; lines: boolean }) {
+  const { per, lines } = props;
+  const W = 60, H = 84, M = 5;
+  const boxes: { x: number; y: number; w: number; h: number; notes?: { x: number; y: number; w: number; h: number } }[] = [];
+  if (lines && per === 1) {
+    boxes.push({ x: M, y: M, w: W - 2 * M, h: (W - 2 * M) * 0.75, notes: { x: M, y: M + (W - 2 * M) * 0.75 + 4, w: W - 2 * M, h: H - 2 * M - (W - 2 * M) * 0.75 - 4 } });
+  } else if (lines) {
+    const rowH = (H - 2 * M - (per - 1) * 3) / per;
+    const w = Math.min((W - 2 * M) * 0.56, rowH / 0.75);
+    for (let i = 0; i < per; i++) {
+      const y = M + i * (rowH + 3);
+      const h = w * 0.75;
+      boxes.push({ x: M, y: y + (rowH - h) / 2, w, h, notes: { x: M + w + 3, y: y + 2, w: W - 2 * M - w - 3, h: rowH - 4 } });
+    }
+  } else {
+    const [cols, rows] = per === 1 ? [1, 1] : per === 2 ? [1, 2] : per === 3 ? [1, 3] : per === 4 ? [2, 2] : per === 6 ? [2, 3] : [3, 3];
+    const cw = (W - 2 * M - (cols - 1) * 3) / cols, ch = (H - 2 * M - (rows - 1) * 3) / rows;
+    const w = Math.min(cw, ch / 0.75), h = w * 0.75;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      boxes.push({ x: M + c * (cw + 3) + (cw - w) / 2, y: M + r * (ch + 3) + (ch - h) / 2, w, h });
+    }
+  }
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="ds-handout-svg">
+      <rect x="0.5" y="0.5" width={W - 1} height={H - 1} className="ds-hs-sheet" />
+      {boxes.map((b, i) => (
+        <g key={i}>
+          <rect x={b.x} y={b.y} width={b.w} height={b.h} className="ds-hs-slide" />
+          {b.notes && Array.from({ length: Math.max(1, Math.floor(b.notes.h / 4)) }, (_, k) => (
+            <line key={k} x1={b.notes!.x} x2={b.notes!.x + b.notes!.w} y1={b.notes!.y + 3 + k * 4} y2={b.notes!.y + 3 + k * 4} className="ds-hs-line" />
+          ))}
+        </g>
+      ))}
+    </svg>
   );
 }
 

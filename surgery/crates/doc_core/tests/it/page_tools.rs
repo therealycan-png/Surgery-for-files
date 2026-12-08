@@ -5,7 +5,7 @@ use std::fs;
 use doc_core::compress::Level;
 use doc_core::pdf::pages::{self, Margins};
 use doc_core::pdf::render::page_sizes;
-use doc_core::pdf::stamp::{self, NumberStyle, PageNumbers, Position, Watermark};
+use doc_core::pdf::stamp::{self, HeaderFooter, NumberStyle, PageNumbers, Position, Watermark};
 use doc_core::pdf::{self, fingerprints};
 use doc_core::workspace::{self, Edit, Workspace};
 
@@ -201,4 +201,34 @@ fn compress_runs_on_pdfs_and_word_files_through_the_workspace() {
     ws.finish(job, r).unwrap();
     // Page tools are still refused on Word files.
     assert!(ws.begin(&did, &Edit::Repair).is_err());
+}
+
+#[test]
+fn a_header_and_footer_go_on_every_page_but_the_cover() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = pdf_with_pages(dir.path(), "a.pdf", &["Cover", "Intro", "Body"]);
+    let before = file_hash(&src);
+    let opts = HeaderFooter {
+        top: ["Biology 101".into(), String::new(), "{page} / {pages}".into()],
+        bottom: [String::new(), "Notes   by me".into(), String::new()],
+        size: 9.0,
+        skip_first: true,
+    };
+    let out = stamp::header_footer(&src, &opts, dir.path()).unwrap();
+    let t = page_texts(out.path());
+    assert_eq!(t[0].trim(), "Cover");
+    assert_eq!(words(&t[1]), words("Intro Biology 101 2 / 3 Notes by me"));
+    assert_eq!(words(&t[2]), words("Body Biology 101 3 / 3 Notes by me"));
+    // The header is at the top and the footer at the bottom.
+    let top = brightness(out.path(), 1, [0.03, 0.02, 0.30, 0.07]);
+    let bottom = brightness(out.path(), 1, [0.40, 0.93, 0.60, 0.98]);
+    let middle = brightness(out.path(), 1, [0.40, 0.50, 0.60, 0.55]);
+    assert!(top < middle - 1.0 && bottom < middle - 1.0, "top {top} bottom {bottom} middle {middle}");
+    assert_eq!(file_hash(&src), before);
+
+    // Through the workspace, as the app sends it.
+    let edit: Edit = serde_json::from_str(r#"{"op":"header_footer","bottom":["","","{page}"]}"#).unwrap();
+    assert!(matches!(edit, Edit::HeaderFooter(_)));
+    let empty = HeaderFooter { size: 9.0, ..Default::default() };
+    assert!(stamp::header_footer(&src, &empty, dir.path()).is_err());
 }
