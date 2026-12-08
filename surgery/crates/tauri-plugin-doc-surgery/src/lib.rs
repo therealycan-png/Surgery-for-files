@@ -57,6 +57,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             open_documents,
             render_page,
             pdf_text_lines,
+            search_pdf,
             apply_edit,
             split_document,
             undo,
@@ -210,6 +211,23 @@ async fn pdf_text_lines<R: Runtime>(
             ws.current_path(&id).map_err(msg)?
         };
         doc_core::pdf::text_edit::text_lines(&path, page).map_err(msg)
+    })
+    .await
+}
+
+/// Every place a word or phrase appears in a PDF, page by page.
+#[tauri::command]
+async fn search_pdf<R: Runtime>(app: AppHandle<R>, id: String, needle: String) -> Result<Vec<doc_core::pdf::Hit>, String> {
+    blocking(move || {
+        let state = app.state::<Shared<R>>();
+        let path = {
+            let ws = lock(&state)?;
+            if ws.kind(&id).map_err(msg)? != DocKind::Pdf {
+                return Err("search is for PDFs; Word and PowerPoint have Find and replace".into());
+            }
+            ws.current_path(&id).map_err(msg)?
+        };
+        doc_core::pdf::search(&path, &needle).map_err(msg)
     })
     .await
 }

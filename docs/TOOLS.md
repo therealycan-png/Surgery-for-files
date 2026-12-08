@@ -22,6 +22,8 @@ mindmap
       Insert blank page 🆕
       Duplicate page 🆕
       Photos to one PDF ✅
+      Front & back scans 🆕 1.5.0
+      Select by typing 2-4, 9 / Odd / Even 🆕 1.5.0
     Optimize
       Compress 🆕
         PDF: Light / Recommended / Strong
@@ -50,6 +52,8 @@ mindmap
       Watermark 🆕
       Page numbers 🆕
       Crop 🆕
+        Find the empty edges by itself 🆕 1.5.0
+      Find, highlight, redact every hit 🆕 1.5.0
     Security
       Protect with password 🆕
       Unlock 🆕
@@ -62,7 +66,9 @@ mindmap
       One change on many files ✅
       Compress, watermark, page numbers 🆕
     Share
-      Send to Claude 🆕
+      Send to Claude or Gemini 🆕
+        Batches of 20 (Claude) or 10 (Gemini), a message per batch
+        Ask: summary, study guide, flashcards, quiz, mind map
         Photos of every slide or page, handwriting kept
         Text as Markdown
         PDF parts under a size
@@ -263,3 +269,36 @@ Extract pictures
 | PDF/A | Needs a converter and a validator (veraPDF) that do not run on the tablet. A file labelled PDF/A that fails validation is worse than none. |
 | Compare PDFs | Not yet: next round (text difference page by page, highlighted). |
 | Add picture to a PDF page | Not yet: next round, with the text tool. |
+
+## Learned from JellyKit and Acrobat (1.5.0)
+
+Compared in December 2026 with JellyKit's 61 browser PDF tools and
+Adobe Acrobat for Android (Student Spaces study tools). Built in 1.5.0:
+
+- **Select pages by typing** ("2-4, 9") or **Odd / Even**, in the PDF
+  page grid and the PowerPoint slide list (JellyKit's "remove pages by
+  range" and "odd or even pages").
+- **Find, highlight, redact** (`pdf::search`): every hit of a word or
+  phrase in any letter case, listed by page (tap to open the page), then
+  Highlight all or Redact all (after a second tap) through the usual
+  checked markup edit (JellyKit's secure redact by search).
+- **Front & back scans** (`pdf::interleave`): fronts in this PDF, backs in
+  another; backs scanned last page first by default; extra pages go at
+  the end (JellyKit's "merge front & back scans").
+- **Crop › Find the empty edges for me** (`pdf::pages::auto_crop`): each
+  page is drawn small in grey, the white border around everything on it
+  is measured, 10 pt is kept around the content and never less than the
+  72 pt smallest crop; blank pages are left alone (JellyKit's crop with
+  white-space detection).
+- **Send to Claude or Gemini**: the files go straight into the chosen app
+  (share sheet if it is not installed) in batches it accepts (Claude 20,
+  Gemini 10 per message, smaller sizes offered); each batch carries a
+  message ("Batch 2 of 5… reply OK until I send batch 5") and the last one
+  carries the ask: summary, study guide, flashcards, quiz or mind map
+  (Acrobat's study tools, done by the chat the user already has). The
+  message is also put on the clipboard, and Save copies it too.
+
+Planned next (chosen by the user): handouts (2 to 6 slides per sheet,
+note lines), header & footer, remove hidden info, why is it big, scan
+with the camera, compare versions. Not chosen: read aloud.
+

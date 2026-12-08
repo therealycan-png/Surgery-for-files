@@ -376,3 +376,16 @@
 .ds-pack-split { margin-top: 10px; }
 .ds-inline { display: inline; min-height: 0; padding: 0; }
 .ds-step-action { margin-top: 6px; }
+
+/* Find, highlight, redact */
+.ds-find { display: flex; gap: 8px; align-items: center; }
+.ds-find input { flex: 1; min-width: 0; min-height: 48px; padding: 0 12px; border: 1px solid var(--ds-line); border-radius: 10px; background: var(--ds-bg); color: var(--ds-fg); font: inherit; }
+.ds-hits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; max-height: 40vh; overflow: auto; }
+.ds-hit { width: 100%; min-height: 48px; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--ds-line); border-radius: 10px; background: var(--ds-bg); color: var(--ds-fg); font: inherit; cursor: pointer; }
+.ds-hit span { color: var(--ds-muted); font-size: 0.9rem; }
+
+/* Select pages by typing them */
+.ds-pickpages { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--ds-surface); border-bottom: 1px solid var(--ds-line); }
+.ds-pickpages input { flex: 1 1 100px; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--ds-line); border-radius: 10px; background: var(--ds-bg); color: var(--ds-fg); font: inherit; }
+.ds-pickpages .ds-error-text { flex-basis: 100%; }
+.ds-slides .ds-pickpages { margin: -4px 0 10px; border: 1px solid var(--ds-line); border-radius: 10px; }

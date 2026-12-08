@@ -75,6 +75,19 @@ pub enum Edit {
         #[serde(default)]
         pages: Vec<usize>,
     },
+    /// Cut the empty white edges off pages, each page by its own amount.
+    /// Empty `pages` means every page.
+    AutoCrop {
+        #[serde(default)]
+        pages: Vec<usize>,
+    },
+    /// Put the backs (another open document) between the fronts: front 1,
+    /// back 1, front 2…
+    Interleave {
+        backs: String,
+        #[serde(default)]
+        backs_reversed: bool,
+    },
     /// An empty page before page `at` (the page count adds it at the end).
     InsertBlank {
         at: usize,
@@ -353,6 +366,7 @@ impl Workspace {
                     .map(|o| self.current_path(o))
                     .collect::<Result<Vec<_>>>()?
             }
+            Edit::Interleave { backs, .. } => vec![self.current_path(backs)?],
             _ => Vec::new(),
         };
         self.busy.push(id.to_owned());
@@ -613,6 +627,17 @@ pub fn run(job: &Job, edit: &Edit) -> Result<(Option<VerifiedOutput>, Option<Str
         Edit::PageNumbers(opts) => (Some(pdf::stamp::page_numbers(input, opts, staging)?), None),
         Edit::Crop { margins, pages } => {
             (Some(pdf::pages::crop(input, *margins, pages, staging)?), None)
+        }
+        Edit::AutoCrop { pages } => match pdf::pages::auto_crop(input, pages, staging)? {
+            Some((out, n)) => (Some(out), Some(format!("Cropped the empty edges of {n} page{}.", if n == 1 { "" } else { "s" }))),
+            None => (None, Some("No page has empty edges to cut.".into())),
+        },
+        Edit::Interleave { backs_reversed, .. } => {
+            let backs = job
+                .others
+                .first()
+                .ok_or_else(|| Error::Invalid("pick the file with the backs".into()))?;
+            (Some(pdf::interleave(input, backs, *backs_reversed, staging)?), None)
         }
         Edit::InsertBlank { at } => (Some(pdf::pages::insert_blank(input, *at, staging)?), None),
         Edit::Repair => {

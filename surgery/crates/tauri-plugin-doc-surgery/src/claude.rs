@@ -133,7 +133,13 @@ fn rand_u64() -> u64 {
 
 /// Opens the Android share sheet with the files (`only`: just these names).
 #[tauri::command]
-pub async fn share_for_claude<R: Runtime>(app: AppHandle<R>, token: String, only: Option<Vec<String>>) -> Result<(), String> {
+pub async fn share_for_claude<R: Runtime>(
+    app: AppHandle<R>,
+    token: String,
+    only: Option<Vec<String>>,
+    target: Option<String>,
+    ask: Option<String>,
+) -> Result<bool, String> {
     blocking(move || {
         let dir = pack_dir(&app, &token)?;
         let files: Vec<_> = files_of(&dir)?
@@ -143,7 +149,8 @@ pub async fn share_for_claude<R: Runtime>(app: AppHandle<R>, token: String, only
         if files.is_empty() {
             return Err("pick at least one file".into());
         }
-        android_share(&app, &files)
+        let target = target.filter(|t| t == "claude" || t == "gemini");
+        android_share(&app, &files, target.as_deref(), ask.as_deref())
     })
     .await
 }
@@ -209,21 +216,39 @@ pub async fn copy_for_claude<R: Runtime>(app: AppHandle<R>, token: String, name:
 }
 
 #[cfg(target_os = "android")]
-fn android_share<R: Runtime>(app: &AppHandle<R>, files: &[(PathBuf, String, String)]) -> Result<(), String> {
+fn android_share<R: Runtime>(
+    app: &AppHandle<R>,
+    files: &[(PathBuf, String, String)],
+    target: Option<&str>,
+    text: Option<&str>,
+) -> Result<bool, String> {
     #[derive(Serialize)]
     struct Args<'a> {
         paths: Vec<String>,
         mimes: Vec<&'a str>,
         title: &'a str,
+        target: Option<&'a str>,
+        text: Option<&'a str>,
+    }
+    #[derive(serde::Deserialize, Default)]
+    struct Out {
+        #[serde(default)]
+        direct: bool,
     }
     let state = app.state::<Shared<R>>();
     let args = Args {
         paths: files.iter().map(|(p, _, _)| p.to_string_lossy().into_owned()).collect(),
         mimes: files.iter().map(|(_, _, m)| m.as_str()).collect(),
-        title: "Send to Claude",
+        title: match target {
+            Some("gemini") => "Send to Gemini",
+            Some("claude") => "Send to Claude",
+            _ => "Send to",
+        },
+        target,
+        text,
     };
-    let _: serde_json::Value = state.android.run_mobile_plugin("shareFiles", args).map_err(|e| e.to_string())?;
-    Ok(())
+    let out: Out = state.android.run_mobile_plugin("shareFiles", args).map_err(|e| e.to_string())?;
+    Ok(out.direct)
 }
 
 #[cfg(target_os = "android")]
@@ -260,7 +285,7 @@ fn android_copy<R: Runtime>(app: &AppHandle<R>, text: &str, label: &str) -> Resu
 }
 
 #[cfg(not(target_os = "android"))]
-fn android_share<R: Runtime>(_: &AppHandle<R>, _: &[(PathBuf, String, String)]) -> Result<(), String> {
+fn android_share<R: Runtime>(_: &AppHandle<R>, _: &[(PathBuf, String, String)], _: Option<&str>, _: Option<&str>) -> Result<bool, String> {
     Err("sharing works on the tablet".into())
 }
 

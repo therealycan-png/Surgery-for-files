@@ -6,6 +6,7 @@ const COMMANDS: &[&str] = &[
     "open_documents",
     "render_page",
     "pdf_text_lines",
+    "search_pdf",
     "apply_edit",
     "split_document",
     "undo",

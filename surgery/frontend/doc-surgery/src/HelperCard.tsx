@@ -50,7 +50,7 @@ export function useHelper() {
 }
 
 /** Copies text: the clipboard API, or the old way when the WebView refuses. */
-async function copy(text: string): Promise<boolean> {
+export async function copy(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;

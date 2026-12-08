@@ -8,6 +8,7 @@ permissions = [
   "allow-open-documents",
   "allow-render-page",
   "allow-pdf-text-lines",
+  "allow-search-pdf",
   "allow-apply-edit",
   "allow-split-document",
   "allow-undo",

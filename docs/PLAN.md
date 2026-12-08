@@ -256,3 +256,7 @@ patches and copies our code in. The submodule itself stays clean.
   be ticked and left out of the set (and put back); batches regroup.
   PowerPoint slides can be ticked and deleted (or kept) together, then
   applied, like PDF pages in the page grid.
+- **Learned from JellyKit and Acrobat (1.5.0)**: select pages by typing
+  or Odd / Even; Find, highlight, redact; Front & back scans; auto-crop;
+  Send to Claude or Gemini with batch messages and a study ask. Details in
+  docs/TOOLS.md.

@@ -48,7 +48,18 @@ class ShareArgs {
     lateinit var paths: Array<String>
     lateinit var mimes: Array<String>
     var title: String = "Send to"
+    /// "claude" or "gemini": open that app straight away (the share sheet
+    /// when it is not installed).
+    var target: String? = null
+    /// What to ask, put in the message and on the clipboard.
+    var text: String? = null
 }
+
+/// Android package of each app the files can go straight to.
+private val TARGET_APPS = mapOf(
+    "claude" to "com.anthropic.claude",
+    "gemini" to "com.google.android.apps.bard",
+)
 
 @InvokeArg
 class SaveFolderArgs {
@@ -346,10 +357,31 @@ class DocSurgeryPlugin(private val activity: Activity) : Plugin(activity) {
             for (u in uris.drop(1)) clip.addItem(ClipData.Item(u))
             intent.clipData = clip
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val ask = args.text?.trim().orEmpty()
+            if (ask.isNotEmpty()) {
+                intent.putExtra(Intent.EXTRA_TEXT, ask)
+                // Not every app fills its message box from a share: the ask is
+                // on the clipboard too, ready to paste.
+                activity.getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText("Ask", ask))
+            }
+            val res = JSObject()
+            val pkg = TARGET_APPS[args.target]
+            if (pkg != null) {
+                try {
+                    activity.startActivity(Intent(intent).setPackage(pkg))
+                    res.put("direct", true)
+                    invoke.resolve(res)
+                    return
+                } catch (e: android.content.ActivityNotFoundException) {
+                    // Not installed (or it takes no files): use the share sheet.
+                }
+            }
             val chooser = Intent.createChooser(intent, args.title)
             chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             activity.startActivity(chooser)
-            invoke.resolve(JSObject())
+            res.put("direct", false)
+            invoke.resolve(res)
         } catch (e: Exception) {
             invoke.reject("Could not open the share sheet: ${e.message}")
         }

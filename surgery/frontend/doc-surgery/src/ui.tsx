@@ -25,6 +25,8 @@ const PATHS: Record<string, string> = {
   right: "M9 5l7 7-7 7",
   more: "M5 12h.01 M12 12h.01 M19 12h.01",
   check: "M5 12l5 5 9-10",
+  search: "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12z M20 20l-5.5-5.5",
+  interleave: "M4 7h12l-3-3 M20 17H8l3 3",
   text: "M5 6h14 M12 6v13 M8 19h8",
   shrink: "M4 9h5V4 M20 15h-5v5 M9 9 4 4 M15 15l5 5",
   scan: "M4 8V4h4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4 M8 12h8",

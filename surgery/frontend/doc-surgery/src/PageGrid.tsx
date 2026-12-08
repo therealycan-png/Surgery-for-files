@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DocInfo, Edit } from "./commands";
 import { previewWidth, usePreview } from "./previews";
 import { Button } from "./ui";
+import { PickPages } from "./PickPages";
 
 const THUMB_CSS_WIDTH = 168;
 
@@ -62,6 +63,7 @@ export function PageGrid(props: {
         <Button icon="trash" label="Delete" tone="danger" disabled={busy || !n || n === doc.pages}
           onClick={() => props.onEdit({ op: "delete", pages: selected }, `Deleted ${n} page${n > 1 ? "s" : ""}.`)} />
       </div>
+      <PickPages count={doc.pages} onPick={setSelected} />
       <ol className="ds-grid" aria-label={`Pages of ${doc.name}`}>
         {all.map((p) => (
           <Thumb key={p} doc={doc} page={p} selected={selected.includes(p)}

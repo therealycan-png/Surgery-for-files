@@ -316,6 +316,92 @@ pub fn delete(input: &Path, pages: &[usize], staging: &Path) -> Result<VerifiedO
     select(input, &keep, staging)
 }
 
+/// Puts two scans of the same sheets together in reading order: front 1,
+/// back 1, front 2, back 2… `backs_reversed` is for a stack scanned the
+/// other way round, so the backs come last page first. When one file has
+/// more pages, its extra pages go at the end.
+pub fn interleave(fronts: &Path, backs: &Path, backs_reversed: bool, staging: &Path) -> Result<VerifiedOutput> {
+    let f = fingerprints(fronts)?;
+    let b = fingerprints(backs)?;
+    let order = interleave_order(f.len(), b.len(), backs_reversed);
+    let all: Vec<PageFingerprint> = f.iter().chain(&b).copied().collect();
+    let expected: Vec<PageFingerprint> = order.iter().map(|&i| all[i]).collect();
+    write_verified(
+        staging,
+        ".pdf",
+        |out| {
+            let mut both = PdfDocument::new();
+            both.insert_pdf(&PdfDocument::open(fronts)?, InsertPdfOptions::default())?;
+            both.insert_pdf(&PdfDocument::open(backs)?, InsertPdfOptions::default())?;
+            let mut dst = PdfDocument::new();
+            let options = InsertPdfOptions {
+                source_pages: PageSelection::Pages(order.clone()),
+                ..InsertPdfOptions::default()
+            };
+            dst.insert_pdf(&both, options)?;
+            save(&dst, out)
+        },
+        |out| expect_pages(out, &expected),
+    )
+}
+
+/// Page order for [`interleave`], as indexes into fronts then backs.
+pub fn interleave_order(fronts: usize, backs: usize, backs_reversed: bool) -> Vec<usize> {
+    let back = |j: usize| fronts + if backs_reversed { backs - 1 - j } else { j };
+    let mut order = Vec::with_capacity(fronts + backs);
+    for i in 0..fronts.max(backs) {
+        if i < fronts {
+            order.push(i);
+        }
+        if i < backs {
+            order.push(back(i));
+        }
+    }
+    order
+}
+
+/// Where a word or phrase appears: one page and the boxes around each hit
+/// (page points as shown, top-left origin).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Hit {
+    pub page: usize,
+    pub rects: Vec<[f32; 4]>,
+}
+
+/// Most hits looked for on one page.
+const HITS_PER_PAGE: u32 = 500;
+
+/// Finds `needle` on every page (any letter case). A hit split over two
+/// lines gives one box per line.
+pub fn search(path: &Path, needle: &str) -> Result<Vec<Hit>> {
+    let needle = needle.trim();
+    if needle.is_empty() {
+        return Err(Error::Invalid("type something to find".into()));
+    }
+    let doc = Document::open(path)?;
+    let mut out = Vec::new();
+    for i in 0..doc.page_count()? {
+        let quads = doc.load_page(i)?.search(needle, HITS_PER_PAGE)?;
+        let rects: Vec<[f32; 4]> = quads
+            .iter()
+            .map(|q| {
+                let xs = [q.ul.x, q.ur.x, q.ll.x, q.lr.x];
+                let ys = [q.ul.y, q.ur.y, q.ll.y, q.lr.y];
+                [
+                    xs.iter().copied().fold(f32::MAX, f32::min),
+                    ys.iter().copied().fold(f32::MAX, f32::min),
+                    xs.iter().copied().fold(f32::MIN, f32::max),
+                    ys.iter().copied().fold(f32::MIN, f32::max),
+                ]
+            })
+            .collect();
+        if !rects.is_empty() {
+            out.push(Hit { page: i as usize, rects });
+        }
+    }
+    Ok(out)
+}
+
 /// Splits `input` into one PDF per range. Ranges are half-open, 0-based.
 pub fn split(input: &Path, ranges: &[Range<usize>], staging: &Path) -> Result<Vec<VerifiedOutput>> {
     if ranges.is_empty() {

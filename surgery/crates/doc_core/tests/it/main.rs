@@ -20,3 +20,4 @@ mod workspace;
 mod compress_more;
 mod claude_pack;
 mod ink;
+mod page_finders;

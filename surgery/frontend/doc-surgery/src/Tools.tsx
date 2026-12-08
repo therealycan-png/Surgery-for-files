@@ -5,7 +5,7 @@
 // for a file first. Every tool shows only the few choices that matter, with
 // a safe default already picked.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { HelperCard, useHelper } from "./HelperCard";
+import { copy, HelperCard, useHelper } from "./HelperCard";
 import * as api from "./commands";
 import type { DocInfo, Edit, Level, NumberStyle, Position, Ready, Rgb } from "./commands";
 import { humanSize } from "./commands";
@@ -13,7 +13,7 @@ import { usePreview } from "./previews";
 import { Button, Dialog, Icon } from "./ui";
 
 export type ToolId =
-  | "merge" | "split" | "organize" | "blank" | "duplicate" | "stitch"
+  | "merge" | "split" | "organize" | "blank" | "duplicate" | "stitch" | "interleave" | "find"
   | "compress" | "compress-pictures" | "repair" | "ocr"
   | "office-to-pdf" | "any-to-pdf"
   | "pdf-to-word" | "pdf-to-pictures" | "extract-pictures" | "pdf-to-text" | "office-to-pictures"
@@ -43,6 +43,7 @@ export const CATEGORIES: { name: string; tools: ToolDef[] }[] = [
       { id: "blank", label: "Insert blank page", desc: "An empty page anywhere", icon: "plus", needs: "pdf" },
       { id: "duplicate", label: "Duplicate page", desc: "A copy right after the page", icon: "copy", needs: "pdf" },
       { id: "stitch", label: "Photos to PDF", desc: "JPG and PNG pictures as pages", icon: "image", needs: "none" },
+      { id: "interleave", label: "Front & back scans", desc: "Two scans of the same sheets, in page order", icon: "interleave", needs: "pdf" },
     ],
   },
   {
@@ -79,6 +80,7 @@ export const CATEGORIES: { name: string; tools: ToolDef[] }[] = [
   {
     name: "Edit",
     tools: [
+      { id: "find", label: "Find, highlight, redact", desc: "Every place a word appears, then mark or remove it", icon: "search", needs: "pdf" },
       { id: "edit-text", label: "Edit text", desc: "Change any line, like a text box", icon: "text", needs: "pdf" },
       { id: "sign", label: "Sign", desc: "Draw your signature once, place it", icon: "sign", needs: "pdf" },
       { id: "watermark", label: "Watermark", desc: "See-through text across pages", icon: "stamp", needs: "pdf" },
@@ -97,7 +99,7 @@ export const CATEGORIES: { name: string; tools: ToolDef[] }[] = [
   {
     name: "Share",
     tools: [
-      { id: "claude", label: "Send to Claude", desc: "Text and parts any Claude chat reads easily", icon: "send", needs: "doc" },
+      { id: "claude", label: "Send to Claude or Gemini", desc: "Photos and text in batches, with a study ask", icon: "send", needs: "doc" },
     ],
   },
   {
@@ -209,6 +211,8 @@ export interface ToolContext {
   onClose: () => void;
   /** Switches to another tool for the same document. */
   openTool: (id: ToolId) => void;
+  /** Shows a page of the document (closes the tool). */
+  openPage?: (page: number) => void;
 }
 
 /** Saves a prepared file and says what happened. */
@@ -229,6 +233,8 @@ export function ToolDialog(props: ToolContext & { tool: ToolId }) {
       case "watermark": return <WatermarkTool {...props} />;
       case "numbers": return <NumbersTool {...props} />;
       case "crop": return <CropTool {...props} />;
+      case "find": return <FindTool {...props} />;
+      case "interleave": return <InterleaveTool {...props} />;
       case "protect": return <ProtectTool {...props} />;
       case "pdf-to-pictures": return <PicturesTool {...props} />;
       case "sign": return <SignTool {...props} />;
@@ -513,6 +519,7 @@ function NumbersTool(ctx: ToolContext) {
 const MM = 72 / 25.4;
 
 function CropTool(ctx: ToolContext) {
+  const [auto, setAuto] = useState(true);
   const [m, setM] = useState({ top: 10, right: 10, bottom: 10, left: 10 });
   const [pages, setPages] = useState("");
   const parsed = parsePages(pages, ctx.doc.pages);
@@ -522,14 +529,28 @@ function CropTool(ctx: ToolContext) {
   const pct = (mm: number, of: number) => `${Math.min(45, (mm * MM * 100) / of)}%`;
   const left = size.width - (m.left + m.right) * MM;
   const tall = size.height - (m.top + m.bottom) * MM;
-  const ok = typeof parsed !== "string" && left >= 72 && tall >= 72 && m.top + m.right + m.bottom + m.left > 0;
+  const ok = typeof parsed !== "string" && (auto || (left >= 72 && tall >= 72 && m.top + m.right + m.bottom + m.left > 0));
   const set = (k: keyof typeof m) => (v: number) => setM((x) => ({ ...x, [k]: v }));
   return (
     <Frame ctx={ctx} title="Crop" action="Crop" ok={ok} wide
-      onRun={() => typeof parsed === "string" ? Promise.resolve(false) : ctx.edit(
-        { op: "crop", margins: { top: m.top * MM, right: m.right * MM, bottom: m.bottom * MM, left: m.left * MM }, pages: parsed },
-        "Cropped. Nothing was deleted: Undo shows the edges again.")}>
-      <div className="ds-crop">
+      onRun={() => typeof parsed === "string" ? Promise.resolve(false) : auto
+        ? ctx.edit({ op: "auto_crop", pages: parsed })
+        : ctx.edit(
+          { op: "crop", margins: { top: m.top * MM, right: m.right * MM, bottom: m.bottom * MM, left: m.left * MM }, pages: parsed },
+          "Cropped. Nothing was deleted: Undo shows the edges again.")}>
+      <Choice label="How" value={auto ? "auto" : "manual"} onChange={(v) => setAuto(v === "auto")} options={[
+        { value: "auto", label: "Find the empty edges for me", hint: "each page is cut to what is on it, with a small border; blank pages stay as they are" },
+        { value: "manual", label: "Set the edges myself", hint: "the same margins on every chosen page" },
+      ]} />
+      {auto && preview.url && (
+        <div className="ds-crop">
+          <div className="ds-crop-page" style={{ aspectRatio: `${size.width} / ${size.height}`, width: `min(100%, calc(40vh * ${size.width / size.height}))` }}>
+            <img src={preview.url} alt={`Page ${first + 1}`} />
+          </div>
+          <p className="ds-small">Nothing is deleted: the edges are only hidden, and Undo shows them again.</p>
+        </div>
+      )}
+      {!auto && <div className="ds-crop">
         <div className="ds-crop-page" style={{ aspectRatio: `${size.width} / ${size.height}`, width: `min(100%, calc(58vh * ${size.width / size.height}))` }}>
           {preview.url && <img src={preview.url} alt={`Page ${first + 1}`} />}
           <div className="ds-crop-keep" style={{ top: pct(m.top, size.height), right: pct(m.right, size.width), bottom: pct(m.bottom, size.height), left: pct(m.left, size.width) }} />
@@ -540,9 +561,120 @@ function CropTool(ctx: ToolContext) {
           <Num label="Left" unit="mm" value={m.left} min={0} max={200} onChange={set("left")} />
           <Num label="Right" unit="mm" value={m.right} min={0} max={200} onChange={set("right")} />
         </div>
-      </div>
+      </div>}
       <PagesField count={ctx.doc.pages} value={pages} onChange={setPages} />
-      {!ok && typeof parsed !== "string" && <p className="ds-error-text">These margins leave almost nothing of the page.</p>}
+      {!ok && !auto && typeof parsed !== "string" && <p className="ds-error-text">These margins leave almost nothing of the page.</p>}
+    </Frame>
+  );
+}
+
+/** Finds a word or phrase on every page, then highlights or redacts every hit. */
+function FindTool(ctx: ToolContext) {
+  const [needle, setNeedle] = useState("");
+  const [hits, setHits] = useState<api.Hit[] | null>(null);
+  const [searched, setSearched] = useState("");
+  const [sure, setSure] = useState(false);
+  const total = hits?.reduce((t, h) => t + h.rects.length, 0) ?? 0;
+  const find = async () => {
+    const n = needle.trim();
+    if (!n) return;
+    const found = await ctx.run("Searching…", () => api.searchPdf(ctx.doc.id, n));
+    if (found) { setHits(found); setSearched(n); setSure(false); }
+  };
+  const apply = async (kind: "highlight" | "redact") => {
+    if (!hits?.length) return;
+    const ops: api.Markup[] = hits.map((h) => kind === "highlight"
+      ? { kind, page: h.page, rects: h.rects, color: [1, 0.85, 0.1] as api.Rgb }
+      : { kind, page: h.page, rects: h.rects });
+    const n = `${total} place${total === 1 ? "" : "s"}`;
+    if (await ctx.edit({ op: "markup", ops }, kind === "highlight" ? `Highlighted "${searched}" in ${n}.` : `Removed "${searched}" from ${n} for good. Undo brings it back while this file is open.`)) ctx.onClose();
+  };
+  return (
+    <Dialog title="Find, highlight, redact" onClose={ctx.onClose}
+      actions={<>
+        <Button label="Close" onClick={ctx.onClose} />
+        <Button label="Highlight all" icon="highlight" disabled={!total} onClick={() => apply("highlight")} />
+        <Button label={sure ? `Yes, redact ${total}` : "Redact all"} icon="redact" tone="danger" disabled={!total}
+          onClick={() => sure ? apply("redact") : setSure(true)} />
+      </>}>
+      <div className="ds-tool-body">
+        <form className="ds-find" onSubmit={(e) => { e.preventDefault(); void find(); }}>
+          <input type="search" enterKeyHint="search" placeholder="A word, name or number" value={needle}
+            onChange={(e) => { setNeedle(e.target.value); setSure(false); }} aria-label="Find" autoFocus />
+          <Button label="Find" icon="search" tone="primary" disabled={!needle.trim()} onClick={() => void find()} />
+        </form>
+        {hits && (total
+          ? <p className="ds-small">“{searched}” is in {total} place{total === 1 ? "" : "s"} on {hits.length} page{hits.length === 1 ? "" : "s"} (any letter case).</p>
+          : <p className="ds-small">“{searched}” is not in this PDF. {ctx.doc.pages > 0 ? "Scanned pages have no text until you use Make searchable." : ""}</p>)}
+        {sure && <p className="ds-note">Redact removes the words under every box for good, not just covers them. Tap “Yes, redact {total}” to go ahead.</p>}
+        {!!hits?.length && (
+          <ul className="ds-hits">
+            {hits.map((h) => (
+              <li key={h.page}>
+                <button type="button" className="ds-hit" onClick={() => ctx.openPage?.(h.page)} disabled={!ctx.openPage}>
+                  <strong>Page {h.page + 1}</strong><span>{h.rects.length} time{h.rects.length === 1 ? "" : "s"}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Two scans of the same sheets (fronts, then backs) put in page order. */
+function InterleaveTool(ctx: ToolContext) {
+  const [others, setOthers] = useState<DocInfo[]>([]);
+  const [backs, setBacks] = useState<string>("");
+  const [reversed, setReversed] = useState(true);
+  useEffect(() => {
+    api.listDocuments().then((all) => {
+      const pdfs = all.filter((d) => d.kind === "pdf" && d.id !== ctx.doc.id);
+      setOthers(pdfs);
+      setBacks((b) => b || (pdfs.length === 1 ? pdfs[0].id : ""));
+    }).catch(() => setOthers([]));
+  }, [ctx.doc.id]);
+  const pick = async () => {
+    const uris = await api.pickFilesOf("PDF", ["pdf"], false).catch(() => [] as string[]);
+    if (!uris.length) return;
+    const opened = await ctx.run("Opening…", () => api.openUris(uris));
+    const pdf = opened?.find((d) => d.kind === "pdf");
+    if (!pdf) return;
+    ctx.addDocs(opened!);
+    setOthers((o) => [...o.filter((d) => d.id !== pdf.id), pdf]);
+    setBacks(pdf.id);
+  };
+  const back = others.find((d) => d.id === backs);
+  const order = (() => {
+    if (!back) return "";
+    const f = ctx.doc.pages, b = back.pages;
+    const parts: string[] = [];
+    for (let i = 0; i < Math.min(3, Math.max(f, b)); i++) {
+      if (i < f) parts.push(`front ${i + 1}`);
+      if (i < b) parts.push(`back ${i + 1}`);
+    }
+    return parts.join(", ") + (f + b > 6 ? "…" : "");
+  })();
+  return (
+    <Frame ctx={ctx} title="Front & back scans" action="Put in order" ok={!!back}
+      onRun={() => ctx.edit({ op: "interleave", backs, backs_reversed: reversed },
+        `Put ${ctx.doc.pages + (back?.pages ?? 0)} pages in order. Undo brings back the fronts on their own.`)}>
+      <p className="ds-small">For two-sided sheets scanned in two goes: this PDF ({ctx.doc.pages} page{ctx.doc.pages === 1 ? "" : "s"}) is the fronts. Pick the scan of the backs.</p>
+      <fieldset className="ds-choice">
+        <legend>The backs</legend>
+        {others.map((d) => (
+          <label key={d.id} className={`ds-choice-opt${backs === d.id ? " ds-choice-on" : ""}`}>
+            <input type="radio" checked={backs === d.id} onChange={() => setBacks(d.id)} />
+            <span className="ds-choice-label">{d.name}</span>
+            <span className="ds-choice-hint">{d.pages} page{d.pages === 1 ? "" : "s"}{d.pages !== ctx.doc.pages ? " · not the same count as the fronts" : ""}</span>
+          </label>
+        ))}
+        <Button label={others.length ? "Open another PDF…" : "Open the backs…"} icon="open" onClick={() => void pick()} />
+      </fieldset>
+      <label className="ds-check"><input type="checkbox" checked={reversed} onChange={(e) => setReversed(e.target.checked)} />
+        <span><strong>The backs were scanned last page first</strong> · usual when you turn the whole stack over and scan it again.</span></label>
+      {order && <p className="ds-small">New order: {order}</p>}
     </Frame>
   );
 }
@@ -813,8 +945,6 @@ function OfficePicturesTool(ctx: ToolContext) {
   );
 }
 
-/** Files per message most chats accept. */
-const GROUP = 20;
 
 function ClaudeTool(ctx: ToolContext) {
   const office = ctx.doc.kind !== "pdf";
@@ -827,20 +957,44 @@ function ClaudeTool(ctx: ToolContext) {
   const [pdf, setPdf] = useState(!slides);
   const [maxMb, setMaxMb] = useState(25);
   const [pack, setPack] = useState<api.ClaudePack | null>(null);
+  const [target, setTargetState] = useState<api.AiTarget>(() => {
+    try { return localStorage.getItem(TARGET_KEY) === "gemini" ? "gemini" : "claude"; } catch { return "claude"; }
+  });
+  const setTarget = (t: api.AiTarget) => {
+    setTargetState(t);
+    try { localStorage.setItem(TARGET_KEY, t); } catch { /* fine */ }
+  };
+  const [ask, setAsk] = useState<AskId>("none");
   const helper = useHelper();
   const stem = ctx.doc.name.replace(/\.[^.]+$/, "");
+  const app = AI_NAME[target];
   const needsHelper = office && (pictures || pdf) && helper.status !== null && !helper.status.running;
 
   if (!pack) {
     return (
-      <Frame ctx={ctx} title="Send to Claude" action="Make the files" ok={text || pdf || pictures}
+      <Frame ctx={ctx} title={`Send to ${app}`} action="Make the files" ok={text || pdf || pictures}
         onRun={async () => {
           if (needsHelper && !(await ctx.run("Starting the helper (up to 40 s)…", helper.ensure))) return false;
-          const made = await ctx.run("Making files for Claude…", () => api.prepareForClaude(ctx.doc.id, { text, pdf, pictures, max_mb: maxMb }));
+          const made = await ctx.run(`Making files for ${app}…`, () => api.prepareForClaude(ctx.doc.id, { text, pdf, pictures, max_mb: maxMb }));
           if (made) setPack(made);
           return false;
         }}>
-        <p className="ds-small">Makes files that any Claude chat reads easily (the Claude app, Claude Code, Cowork) or that you can send to any app. Nothing is sent until you share, save or paste them.</p>
+        <div className="ds-batches-head">
+          <strong>Send to</strong>
+          <span className="ds-seg" role="radiogroup" aria-label="Send to">
+            {(["claude", "gemini"] as const).map((t) => (
+              <button key={t} type="button" role="radio" aria-checked={target === t} className={target === t ? "ds-seg-on" : ""}
+                onClick={() => setTarget(t)}>{AI_NAME[t]}</button>
+            ))}
+          </span>
+        </div>
+        <p className="ds-small">Makes files {app} reads easily, sent in batches it accepts ({AI_LIMIT[target]} files per message). Nothing is sent until you share, save or paste them.</p>
+        <label className="ds-field"><span>Ask {app} to</span>
+          <select value={ask} onChange={(e) => setAsk(e.target.value as AskId)}>
+            {ASKS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+          </select>
+          {ask !== "none" && <span className="ds-small ds-muted">“{askText(ask, slides ? "slides" : "pages")}”</span>}
+        </label>
         <fieldset className="ds-choice ds-claude-kinds">
           <legend>What to make</legend>
           <label className="ds-check"><input type="checkbox" checked={pictures} onChange={(e) => setPictures(e.target.checked)} />
@@ -848,7 +1002,7 @@ function ClaudeTool(ctx: ToolContext) {
               ? `everything exactly as it looks: handwriting, equations, drawings. Needs the helper.`
               : "everything exactly as it looks, for chats and apps that take pictures."}</span></label>
           <label className="ds-check"><input type="checkbox" checked={text} onChange={(e) => setText(e.target.checked)} />
-            <span><strong>The text</strong> · small, and Claude can search and quote it. {slides
+            <span><strong>The text</strong> · small, and {app} can search and quote it. {slides
               ? "Every slide with its speaker notes, tables as tables; it says which photo shows the handwriting and equations."
               : "Every page in order, tables as tables."}</span></label>
           <label className="ds-check"><input type="checkbox" checked={pdf} onChange={(e) => setPdf(e.target.checked)} />
@@ -860,18 +1014,62 @@ function ClaudeTool(ctx: ToolContext) {
     );
   }
 
-  return <PackReady ctx={ctx} pack={pack} stem={stem} forClaude />;
+  return <PackReady ctx={ctx} pack={pack} stem={stem} target={target} ask={ask === "none" ? "" : askText(ask, slides ? "slides" : "pages")} />;
+}
+
+const TARGET_KEY = "ds-ai-target";
+const AI_NAME: Record<api.AiTarget, string> = { claude: "Claude", gemini: "Gemini" };
+/** Files one message takes. */
+const AI_LIMIT: Record<api.AiTarget, number> = { claude: 20, gemini: 10 };
+/** Batch sizes offered, the largest first chosen. */
+const AI_SIZES: Record<api.AiTarget, number[]> = { claude: [10, 20], gemini: [5, 10] };
+
+type AskId = "none" | "summary" | "guide" | "flashcards" | "quiz" | "mindmap";
+const ASKS: { id: AskId; label: string }[] = [
+  { id: "none", label: "Nothing yet (I'll ask myself)" },
+  { id: "summary", label: "Summarize" },
+  { id: "guide", label: "Make a study guide" },
+  { id: "flashcards", label: "Make flashcards" },
+  { id: "quiz", label: "Quiz me" },
+  { id: "mindmap", label: "Make a mind map" },
+];
+
+/** What to ask, for slides or pages. */
+function askText(id: AskId, what: "slides" | "pages"): string {
+  switch (id) {
+    case "summary": return `Summarize these ${what} in plain points, section by section. Include what is written by hand.`;
+    case "guide": return `Make a study guide from these ${what}: the main topics in order, key terms with short definitions, and what is likely to be asked. Include the handwritten notes.`;
+    case "flashcards": return `Make flashcards from these ${what}: one fact or term per card, a question on the front and a short answer on the back. Cover everything, including the handwritten notes.`;
+    case "quiz": return `Quiz me on these ${what}: 10 multiple-choice questions, one at a time. Wait for my answer, then tell me if I am right and why.`;
+    case "mindmap": return `Make a mind map of these ${what}: the main topic in the middle, a branch for each section, short labels. Show it as an indented outline.`;
+    default: return "";
+  }
+}
+
+/** The message that goes with one batch: which batch it is and, with the
+ *  last one, what to do with all of them. */
+function batchMessage(n: number, total: number, stem: string, ask: string): string {
+  if (total <= 1) return ask;
+  if (n < total) return `Batch ${n} of ${total} of "${stem}". More are coming: just reply "OK" until I send batch ${total}.`;
+  return `Batch ${total} of ${total} of "${stem}". That is everything. ${ask ? `Now, using all ${total} batches: ${ask}` : "Now read all of them together."}`;
 }
 
 /** The files made, in order, with Share (all, or in groups), Save to a
  *  folder (remembered) and Copy for text. */
-function PackReady(props: { ctx: ToolContext; pack: api.ClaudePack; stem: string; forClaude?: boolean }) {
-  const { ctx, pack, stem, forClaude } = props;
+function PackReady(props: { ctx: ToolContext; pack: api.ClaudePack; stem: string; target?: api.AiTarget; ask?: string }) {
+  const { ctx, pack, stem, target, ask = "" } = props;
+  const forClaude = !!target;
+  const app = target ? AI_NAME[target] : "";
+  const sizes = target ? AI_SIZES[target] : [10, 20];
+  const batchKey = `${BATCH_KEY}-${target ?? "pictures"}`;
   const [savedTo, setSavedTo] = useState<string | null>(() => {
     try { return localStorage.getItem(FOLDER_KEY); } catch { return null; }
   });
   const [size, setSize] = useState<number>(() => {
-    try { return Number(localStorage.getItem(BATCH_KEY)) || GROUP; } catch { return GROUP; }
+    try {
+      const n = Number(localStorage.getItem(batchKey));
+      return sizes.includes(n) ? n : sizes[sizes.length - 1];
+    } catch { return sizes[sizes.length - 1]; }
   });
   // Files the user took out of the set, and ticks on the list.
   const [out, setOut] = useState<Set<string>>(() => new Set());
@@ -888,30 +1086,33 @@ function PackReady(props: { ctx: ToolContext; pack: api.ClaudePack; stem: string
   }
   const many = batches.length > 1;
   const next = batches.find((b) => !done.has(b.names[0]));
-  const baseFolder = forClaude ? `${stem} for Claude` : `${stem} pictures`;
+  const baseFolder = forClaude ? `${stem} for ${app}` : `${stem} pictures`;
+  const message = (b?: { n: number }) => forClaude ? batchMessage(b?.n ?? 1, b ? batches.length : 1, stem, ask) : "";
 
   const setBatchSize = (n: number) => {
     setSize(n);
     setDone(new Set());
-    try { localStorage.setItem(BATCH_KEY, String(n)); } catch { /* fine */ }
+    try { localStorage.setItem(batchKey, String(n)); } catch { /* fine */ }
   };
-  const share = async (names?: string[]) => {
-    const r = await ctx.run("Opening…", () => api.shareForClaude(pack.token, names ?? kept.map((f) => f.name)).then(() => true));
+  const share = async (names?: string[], msg = "") => {
+    const r = await ctx.run("Opening…", () => api.shareForClaude(pack.token, names ?? kept.map((f) => f.name), target ?? null, msg).then(() => true));
+    if (r === true && msg) ctx.toast(`The message is on the clipboard too: if ${app}'s message box is empty, paste it.`);
     return r === true;
   };
-  const save = async (choose: boolean, names?: string[], folder = baseFolder) => {
+  const save = async (choose: boolean, names?: string[], folder = baseFolder, msg = "") => {
     const saved = await ctx.run("Saving…", () => api.saveForClaude(pack.token, folder, choose, names ?? kept.map((f) => f.name)));
     if (!saved) return false;
     const where = saved.parent ? `${saved.parent} › ${saved.folder}` : saved.folder;
     try { localStorage.setItem(FOLDER_KEY, saved.parent || saved.folder); } catch { /* fine */ }
     setSavedTo(saved.parent || saved.folder);
-    ctx.toast(`Saved ${saved.count} file${saved.count === 1 ? "" : "s"} in ${where}.${forClaude ? " In the chat, tap + and pick them from there." : ""}`);
+    const copied = msg ? await copy(msg) : false;
+    ctx.toast(`Saved ${saved.count} file${saved.count === 1 ? "" : "s"} in ${where}.${forClaude ? ` In ${app}, tap + and pick them from there.` : ""}${copied ? " The message to send with them is on the clipboard." : ""}`);
     return true;
   };
   const batchDone = (b: { names: string[] }) => setDone((d) => new Set(d).add(b.names[0]));
-  const shareBatch = async (b: (typeof batches)[number]) => { if (await share(b.names)) batchDone(b); };
+  const shareBatch = async (b: (typeof batches)[number]) => { if (await share(b.names, message(b))) batchDone(b); };
   const saveBatch = async (b: (typeof batches)[number]) => {
-    if (await save(false, b.names, `${baseFolder} (${b.n} of ${batches.length})`)) batchDone(b);
+    if (await save(false, b.names, `${baseFolder} (${b.n} of ${batches.length})`, message(b))) batchDone(b);
   };
   const toggle = (name: string) => setPicked((p) => {
     const n = new Set(p);
@@ -926,13 +1127,13 @@ function PackReady(props: { ctx: ToolContext; pack: api.ClaudePack; stem: string
   };
 
   return (
-    <Dialog title={forClaude ? "Ready for Claude" : "Pictures ready"} onClose={ctx.onClose}
+    <Dialog title={forClaude ? `Ready for ${app}` : "Pictures ready"} onClose={ctx.onClose}
       actions={<>
         <Button label="Close" onClick={ctx.onClose} />
         {many && next
           ? <Button label={`Share batch ${next.n} of ${batches.length}`} tone="primary" icon="send" onClick={() => shareBatch(next)} />
-          : <Button label="Share…" icon="send" onClick={() => share()} />}
-        <Button label={savedTo ? `Save to ${savedTo}` : "Save to a folder"} tone={many && next ? "default" : "primary"} icon="save" onClick={() => save(false)} />
+          : <Button label={forClaude ? `Send to ${app}` : "Share…"} icon="send" onClick={() => share(undefined, message())} />}
+        <Button label={savedTo ? `Save to ${savedTo}` : "Save to a folder"} tone={many && next ? "default" : "primary"} icon="save" onClick={() => save(false, undefined, baseFolder, many ? "" : message())} />
       </>}>
       <div className="ds-tool-body">
         <p className="ds-small">
@@ -945,14 +1146,14 @@ function PackReady(props: { ctx: ToolContext; pack: api.ClaudePack; stem: string
             <div className="ds-batches-head">
               <strong>{many ? `Send in ${batches.length} batches` : "Batch size"}</strong>
               <span className="ds-seg" role="radiogroup" aria-label="Files per batch">
-                {[10, 20].map((n) => (
+                {sizes.map((n) => (
                   <button key={n} type="button" role="radio" aria-checked={size === n} className={size === n ? "ds-seg-on" : ""}
                     onClick={() => setBatchSize(n)}>{n} per batch</button>
                 ))}
               </span>
             </div>
             {many && <p className="ds-small">{forClaude
-              ? `Claude takes up to 20 files per message. Send batch 1, wait for the reply, then send the next in the same chat.`
+              ? `${app} takes up to ${AI_LIMIT[target!]} files per message. Send batch 1, wait for the reply, then send the next in the same chat. Each batch comes with a short message saying which batch it is${ask ? "; the last one carries your ask" : ""}.`
               : `Most apps take about 20 files at a time.`}</p>}
             {many && (
               <ol className="ds-batch-list">
@@ -999,8 +1200,8 @@ function PackReady(props: { ctx: ToolContext; pack: api.ClaudePack; stem: string
         {pack.notes.filter((n) => !(many && n.startsWith("That is "))).map((n) => <p key={n} className="ds-note">{n}</p>)}
         <div className="ds-howto">
           {forClaude ? <>
-            <p><strong>A chat you already have:</strong> {many ? "tap Save on each batch (each gets its own folder), then in that chat tap + › Files and pick one folder's files per message." : "save to a folder, then in that chat tap + › Files and pick them."}{texts.length ? " Or tap Copy and paste the text." : ""}</p>
-            <p><strong>A new chat, or any other app:</strong> Share and pick Claude or the app.{many ? " If sharing opens a new chat each time, use Save instead so every batch goes into the same chat." : ""}</p>
+            <p><strong>A chat you already have:</strong> {many ? `tap Save on each batch (each gets its own folder, and its message goes on the clipboard), then in that ${app} chat tap + › Files, pick one folder's files and paste the message.` : `save to a folder, then in that ${app} chat tap + › Files and pick them.`}{texts.length ? " Or tap Copy and paste the text." : ""}</p>
+            <p><strong>A new chat:</strong> Share opens {app} with the files{ask || many ? " and the message" : ""}. If {app} is not installed, pick any app.{many ? ` If ${app} starts a new chat each time, use Save instead so every batch goes into the same chat.` : ""}</p>
           </> : <>
             <p><strong>Gallery:</strong> save to a folder inside Pictures and they show in your gallery.</p>
             <p><strong>Any app or chat:</strong> Share and pick it.</p>

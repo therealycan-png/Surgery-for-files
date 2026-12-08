@@ -9,6 +9,7 @@ Every Surgery for Files command. They read the files the user picks, work on pri
 - `allow-open-documents`
 - `allow-render-page`
 - `allow-pdf-text-lines`
+- `allow-search-pdf`
 - `allow-apply-edit`
 - `allow-split-document`
 - `allow-undo`
@@ -852,6 +853,32 @@ Enables the save_prepared command without any pre-configured scope.
 <td>
 
 Denies the save_prepared command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:allow-search-pdf`
+
+</td>
+<td>
+
+Enables the search_pdf command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`doc-surgery:deny-search-pdf`
+
+</td>
+<td>
+
+Denies the search_pdf command without any pre-configured scope.
 
 </td>
 </tr>

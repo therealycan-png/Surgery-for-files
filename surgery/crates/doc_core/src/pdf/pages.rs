@@ -33,12 +33,22 @@ pub fn crop(input: &Path, margins: Margins, pages: &[usize], staging: &Path) -> 
     if top + right + bottom + left < 0.5 {
         return Err(Error::Invalid("set at least one margin to crop".into()));
     }
+    let count = super::page_count(input)?;
+    let each: Vec<(usize, Margins)> = chosen(pages, count)?.into_iter().map(|p| (p, margins)).collect();
+    crop_each(input, &each, staging)
+}
+
+/// Crops each listed page by its own margins.
+fn crop_each(input: &Path, each: &[(usize, Margins)], staging: &Path) -> Result<VerifiedOutput> {
     let source = fingerprints(input)?;
     let doc = Document::open(input)?;
-    let chosen = chosen(pages, source.len())?;
+    let chosen: Vec<usize> = each.iter().map(|(p, _)| *p).collect();
     let mut boxes = Vec::new();
     let mut expected = source.clone();
-    for &p in &chosen {
+    for &(p, Margins { top, right, bottom, left }) in each {
+        if p >= source.len() {
+            return Err(Error::Invalid(format!("page {} does not exist", p + 1)));
+        }
         let b = doc.load_page(p as i32)?.bounds()?;
         let r = Rect {
             x0: b.x0 + left,
@@ -106,6 +116,95 @@ pub fn crop(input: &Path, margins: Margins, pages: &[usize], staging: &Path) -> 
             Ok(())
         },
     )
+}
+
+/// Room left around the content when cropping by itself, in points.
+const AUTO_PAD: f32 = 10.0;
+/// A pixel counts as content when darker than this (0 black, 255 white).
+const INK: u8 = 236;
+
+/// What `auto_crop` would cut from one page.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Found {
+    pub page: usize,
+    pub margins: Margins,
+}
+
+/// Finds the empty edges of each chosen page (empty `pages`: every page):
+/// the page is drawn small and the white border around everything on it is
+/// measured. Blank pages and pages with no edge worth cutting (under 3 pt
+/// on every side) are left out.
+pub fn find_margins(input: &Path, pages: &[usize]) -> Result<Vec<Found>> {
+    let doc = Document::open(input)?;
+    let count = usize::try_from(doc.page_count()?).unwrap_or(0);
+    let mut out = Vec::new();
+    for p in chosen(pages, count)? {
+        let page = doc.load_page(p as i32)?;
+        let b = page.bounds()?;
+        let (w, h) = (b.x1 - b.x0, b.y1 - b.y0);
+        if w <= 0.0 || h <= 0.0 {
+            continue;
+        }
+        // About 2 px per point on the long side of a slide, enough to see
+        // thin lines, small enough to stay quick.
+        let scale = (900.0 / w.max(h)).min(2.0);
+        let pix = page.to_pixmap(&Matrix::new_scale(scale, scale), &Colorspace::device_gray(), false, true)?;
+        let (pw, ph) = (pix.width() as usize, pix.height() as usize);
+        let stride = pix.stride() as usize;
+        let n = pix.n() as usize;
+        let data = pix.samples();
+        let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0usize, 0usize);
+        for y in 0..ph {
+            let row = &data[y * stride..y * stride + pw * n];
+            for x in 0..pw {
+                if row[x * n] < INK {
+                    x0 = x0.min(x);
+                    x1 = x1.max(x);
+                    y0 = y0.min(y);
+                    y1 = y1.max(y);
+                }
+            }
+        }
+        if x0 == usize::MAX {
+            continue; // blank page
+        }
+        let to_pt = |v: usize| v as f32 / scale;
+        let (left, right) = keep_room(to_pt(x0) - AUTO_PAD, w - to_pt(x1 + 1) - AUTO_PAD, w);
+        let (top, bottom) = keep_room(to_pt(y0) - AUTO_PAD, h - to_pt(y1 + 1) - AUTO_PAD, h);
+        let m = Margins { top, right, bottom, left };
+        if [m.left, m.top, m.right, m.bottom].iter().all(|v| *v < 3.0) {
+            continue;
+        }
+        out.push(Found { page: p, margins: m });
+    }
+    Ok(out)
+}
+
+/// The two margins of one direction, made no less than zero and shrunk
+/// evenly when they would leave less than the smallest crop allows.
+fn keep_room(a: f32, b: f32, side: f32) -> (f32, f32) {
+    let (mut a, mut b) = (a.max(0.0), b.max(0.0));
+    let short = MIN_SIDE + 1.0 - (side - a - b);
+    if short > 0.0 {
+        let take = short / 2.0;
+        let (ta, tb) = (take.min(a), take.min(b));
+        // What one side cannot give, the other gives.
+        a -= ta + (take - tb).min(a - ta);
+        b -= tb + (take - ta).min(b - tb);
+    }
+    (a.max(0.0), b.max(0.0))
+}
+
+/// Crops the empty white edges off each chosen page, each by its own amount.
+/// Returns the result and how many pages were cropped, or `None` when no page
+/// has edges to cut.
+pub fn auto_crop(input: &Path, pages: &[usize], staging: &Path) -> Result<Option<(VerifiedOutput, usize)>> {
+    let found = find_margins(input, pages)?;
+    if found.is_empty() {
+        return Ok(None);
+    }
+    let each: Vec<(usize, Margins)> = found.iter().map(|f| (f.page, f.margins)).collect();
+    Ok(Some((crop_each(input, &each, staging)?, found.len())))
 }
 
 fn set_box(pdf: &PdfDocument, page: &mupdf::pdf::PdfObject, key: &str, r: Rect) -> Result<()> {

@@ -103,6 +103,8 @@ export type Edit =
   | { op: "watermark"; text: string; size: number; color: Rgb; opacity: number; diagonal: boolean; bold: boolean; pages: number[] }
   | { op: "page_numbers"; style: NumberStyle; position: Position; start: number; skip_first: boolean; size: number }
   | { op: "crop"; margins: { top: number; right: number; bottom: number; left: number }; pages: number[] }
+  | { op: "auto_crop"; pages: number[] }
+  | { op: "interleave"; backs: string; backs_reversed: boolean }
   | { op: "insert_blank"; at: number }
   | { op: "repair" }
   | { op: "ocr" }
@@ -294,7 +296,16 @@ export interface ClaudePack { token: string; files: PackFile[]; notes: string[];
 export interface SavedFolder { folder: string; parent: string; count: number }
 
 export const prepareForClaude = (id: string, options: ClaudeOptions) => invoke<ClaudePack>(cmd("prepare_for_claude"), { id, options });
-export const shareForClaude = (token: string, only?: string[]) => invoke<void>(cmd("share_for_claude"), { token, only: only ?? null });
+/** Where the files go: straight into that app, or the share sheet (null). */
+export type AiTarget = "claude" | "gemini";
+/** Shares the files (`only`: just these). With a target, that app opens
+ *  straight away (the share sheet when it is not installed); `ask` goes in
+ *  the message and on the clipboard. True when the app opened directly. */
+export const shareForClaude = (token: string, only?: string[], target?: AiTarget | null, ask?: string) =>
+  invoke<boolean>(cmd("share_for_claude"), { token, only: only ?? null, target: target ?? null, ask: ask || null });
+/** A place a word was found: the page and a box per hit (page points). */
+export interface Hit { page: number; rects: [number, number, number, number][] }
+export const searchPdf = (id: string, needle: string) => invoke<Hit[]>(cmd("search_pdf"), { id, needle });
 export const saveForClaude = (token: string, folder: string, choose: boolean, only?: string[]) =>
   invoke<SavedFolder>(cmd("save_for_claude"), { token, folder, choose, only: only ?? null });
 export const copyForClaude = (token: string, name: string) => invoke<number>(cmd("copy_for_claude"), { token, name });

@@ -220,7 +220,16 @@ export function installDevMock() {
       case "plugin:doc-surgery|save_for_claude":
         return { folder: args.folder, parent: "Claude", count: 3 };
       case "plugin:doc-surgery|share_for_claude":
-        return null;
+        (window as any).__lastShare = args;
+        return true;
+      case "plugin:doc-surgery|search_pdf": {
+        const n = String(args.needle).toLowerCase();
+        const d = find(args.id);
+        return d.versions[d.current]
+          .map((p: any, i: number) => ({ page: i, count: (String(p.label ?? "") + " " + (p.texts ?? []).map((t: any) => t.text).join(" ")).toLowerCase().split(n).length - 1 }))
+          .filter((h: any) => h.count > 0)
+          .map((h: any) => ({ page: h.page, rects: Array.from({ length: h.count }, (_, k) => [72, 90 + k * 20, 160, 106 + k * 20]) }));
+      }
       case "plugin:doc-surgery|copy_for_claude":
         return 48211;
       case "plugin:doc-surgery|compress_pictures":
@@ -313,6 +322,15 @@ export function installDevMock() {
             break;
           }
           case "crop": push(d, pages); break;
+          case "auto_crop": push(d, pages); message = `Cropped the empty edges of ${e.pages.length || pages.length} pages.`; break;
+          case "interleave": {
+            const backs = [...find(e.backs).versions[find(e.backs).current]];
+            if (e.backs_reversed) backs.reverse();
+            const out: any[] = [];
+            for (let i = 0; i < Math.max(pages.length, backs.length); i++) { if (pages[i]) out.push(pages[i]); if (backs[i]) out.push(backs[i]); }
+            push(d, out);
+            break;
+          }
           case "insert_blank": pages.splice(e.at, 0, { label: "", rot: 0, marks: 0, texts: [] }); push(d, pages); break;
           case "repair": push(d, pages); message = "The file was rebuilt. Every page reads and draws."; break;
           case "optimize": message = "This file is already as small as it can be made without losing quality."; break;

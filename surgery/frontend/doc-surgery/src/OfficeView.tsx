@@ -11,6 +11,7 @@ import type { DocInfo, Item, OfficeEdit, Slide } from "./commands";
 import { HelperCard, useHelper } from "./HelperCard";
 import { previewWidth, usePreview } from "./previews";
 import { Button } from "./ui";
+import { PickPages } from "./PickPages";
 
 type Tab = "text" | "slides" | "template";
 
@@ -335,6 +336,7 @@ function SlideList(props: { slides: Slide[]; busy: boolean; onEdit: (e: OfficeEd
         <Button icon="check" label="Keep only these" disabled={!n || n === order.length} onClick={() => removePicked(true)} />
         <Button icon="trash" label="Delete" tone="danger" disabled={!n || n === order.length} onClick={() => removePicked(false)} />
       </div>
+      <PickPages count={order.length} word="slides" onPick={(pos) => setPicked(new Set(pos.map((i) => order[i])))} />
       <ol className="ds-slide-list">
         {order.map((idx, pos) => {
           const s = props.slides[idx];
